@@ -6,12 +6,16 @@ pub const TITLE: &str = "Bumperr for Plex (Unofficial)";
 #[cfg(windows)]
 mod imp {
     use super::TITLE;
+    use std::{
+        os::windows::process::CommandExt,
+        process::{Command, Stdio},
+    };
     use windows::{
         core::{w, HSTRING, PCWSTR},
         Win32::{
             Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
-            System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW},
-            System::Threading::CreateMutexW,
+            System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW, GetSystemDirectoryW},
+            System::Threading::{CreateMutexW, CREATE_NO_WINDOW},
             UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
         },
     };
@@ -39,6 +43,15 @@ mod imp {
                 ShellExecuteW(None, w!("open"), &HSTRING::from(url), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
             }
         }
+    }
+    /// The curl that is part of Windows, never one found elsewhere.
+    pub fn curl() -> Command {
+        let mut buf = [0u16; 260];
+        let n = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+        let folder = String::from_utf16_lossy(buf.get(..n).unwrap_or_default());
+        let mut c = Command::new(format!("{folder}\\curl.exe"));
+        c.stdin(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0);
+        c
     }
     pub fn computer_name() -> String {
         let mut buf = [0u16; 256];
@@ -99,12 +112,24 @@ mod imp {
         std::mem::forget(f);
         first
     }
+    fn quiet(program: &str) -> Command {
+        let mut c = Command::new(program);
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        c
+    }
+    /// One of the system's own programs. Steam's libraries, which it gives to
+    /// everything it starts, don't always fit them.
+    pub fn tool(program: &str) -> Command {
+        let mut c = quiet(program);
+        c.env_remove("LD_LIBRARY_PATH").env_remove("LD_PRELOAD");
+        c
+    }
+    pub fn curl() -> Command {
+        tool("curl")
+    }
     fn quietly(program: &str, args: &[&str]) -> bool {
-        Command::new(program)
+        quiet(program)
             .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
             .spawn()
             .map(|mut c| {
                 std::thread::spawn(move || c.wait());

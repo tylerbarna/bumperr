@@ -19,6 +19,10 @@ pub struct Settings {
     pub remote: bool,
     /// Use the handheld's name instead of its number in the pairing code.
     pub remote_by_name: bool,
+    /// Look for a new version once a day. Off unless someone turns it on.
+    pub auto_check: bool,
+    /// When that was last done, in seconds since 1970.
+    pub checked: u64,
     pub welcomed: bool,
     /// A phone whose key can't be read any more has to pair again; the rest stays.
     #[serde(deserialize_with = "readable")]
@@ -44,6 +48,8 @@ impl Default for Settings {
             vibrate: false,
             remote: false,
             remote_by_name: false,
+            auto_check: false,
+            checked: 0,
             welcomed: false,
             devices: vec![],
         }

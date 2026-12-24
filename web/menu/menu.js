@@ -16,21 +16,25 @@ const CUSTOM = { x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: '
 const DOES = { x: 'Play', y: 'Options, subtitles', lb: 'Previous tab', rb: 'Next tab', lt: 'Page up, rewind', rt: 'Page down, forward', view: 'Search', l3: 'Home', r3: 'Mouse pointer',
   playpause: 'Pause and play', stop: 'Leave the player', mute: 'Mute', volup: 'Volume up', voldown: 'Volume down', none: 'Nothing' };
 
-// Asked only when "Check for updates" is chosen in the menu.
+// Asked only when "Check for updates" is chosen, or once a day if someone turned that on.
 const LATEST = 'https://api.github.com/repos/tylerbarna/bumperr/releases/latest';
 const numbers = (v) => (/^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) || []).slice(1).map(Number);
 let update = '';
 async function check() {
   if (update === 'busy') return;
   update = 'busy';
+  post({ t: 'checked', version: '' });
   try {
     const r = await fetch(LATEST, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
     const next = numbers((await r.json()).tag_name), now = numbers(state.version);
     const i = next.findIndex((n, k) => n !== now[k]);
     update = !next.length || !now.length ? 'failed' : i < 0 || next[i] < now[i] ? 'same' : next.join('.');
   } catch { update = 'failed'; }
+  if (/\d/.test(update)) post({ t: 'checked', version: update });
   if (screen === 'updates') draw();
 }
+// The app is downloading or installing.
+const busy = () => !!state.update && state.update.phase !== 'failed';
 const report = { label: 'Problem report', small: 'Tell us what doesn’t work', run: () => {
   const engine = /Edg\/[\d.]+/.exec(navigator.userAgent) || /Chrome\/[\d.]+/.exec(navigator.userAgent);
   post({ t: 'report', engine: engine ? engine[0] : '', pads: [...navigator.getGamepads()].filter(Boolean).map((p) => p.id) });
@@ -45,6 +49,7 @@ const SCREENS = {
       ? [{ label: 'Try again', run: send('reload') }, report, { label: 'Close the app', run: send('quit') }]
       : [
         { label: 'Back to Plex', run: send('close') },
+        ...(state.found ? [{ label: `Version ${state.found} is available`, run: () => { update = state.found; go('updates')(); } }] : []),
         { label: 'Home', run: send('home') },
         { label: 'Search', run: send('search') },
         { label: 'Phone remote', value: state.remote.on ? 'On' : 'Off', run: go('remote') },
@@ -57,7 +62,7 @@ const SCREENS = {
         { label: 'Change buttons', small: 'Choose what X, Y and others do', run: go('custom') },
         { label: 'Vibration', small: 'A light tap at the end of a list', value: onOff(state.vibrate), run: () => { if (!state.vibrate) pads.buzz(); post({ t: 'vibrate', on: !state.vibrate }); } },
         { label: 'Reload Plex', run: send('reload') },
-        { label: 'Check for updates', run: () => { check(); go('updates')(); } },
+        { label: 'Check for updates', run: () => { if (busy()) update = state.found; else check(); go('updates')(); } },
         report,
         { label: 'Close the app', danger: true, run: send('quit') },
       ],
@@ -89,13 +94,24 @@ const SCREENS = {
       return { label: CUSTOM[from], small: now === from ? '' : 'Changed', value: DOES[now], left: turn(-1), right: turn(1), run: turn(1) };
     }),
     { label: 'Back to normal', run: send('resetbuttons') }, { label: 'Done', run: () => back() }] }),
-  updates: () => ({ title: 'Updates',
-    note: update === 'busy' ? 'Asking GitHub…' : update === 'same' ? `You have the newest version, ${state.version}.`
-      : update === 'failed' ? 'Couldn’t check. Make sure you’re online, or try again later.' : `Version ${update} is available. You have ${state.version}.`,
-    items: [
-      ...(update === 'failed' ? [{ label: 'Try again', run: () => { check(); draw(); } }] : []),
-      ...(/\d/.test(update) ? [{ label: 'Open the download page', small: 'In your normal browser', run: send('releases') }] : []),
-      { label: 'Back', run: () => back() }] }),
+  updates: () => {
+    const leave = { label: 'Back', run: () => back() };
+    if (busy()) {
+      return { title: 'Updates', items: [leave],
+        note: `${state.update.phase === 'installing' ? 'Installing' : 'Downloading'} the new version… You can go back to Plex. Bumperr closes and opens again when it’s ready.` };
+    }
+    if (update === 'busy') return { title: 'Updates', note: 'Asking GitHub…', items: [leave] };
+    const page = { small: 'In your normal browser', run: send('releases') }, failed = state.update && state.update.why;
+    const now = { small: 'Bumperr closes and opens again', run: send('update', { version: update }) };
+    return { title: 'Updates',
+      note: failed || (update === 'same' ? `You have the newest version, ${state.version}.` : update === 'failed' ? 'Couldn’t check. Make sure you’re online, or try again later.' : `Version ${update} is available. You have ${state.version}.`),
+      items: [
+        ...(update === 'failed' ? [{ label: 'Try again', run: () => { check(); draw(); } }] : []),
+        ...(!/\d/.test(update) ? [] : !state.updatable ? [{ label: 'Open the download page', ...page }]
+          : [{ label: failed ? 'Try again' : 'Update now', ...now }, { label: failed ? 'Open the download page' : 'What’s new', ...page }]),
+        leave,
+        { label: 'Check automatically', small: 'Asks GitHub once a day, when you open this menu', value: onOff(state.autocheck), run: () => post({ t: 'autocheck', on: !state.autocheck }) }] };
+  },
   report: () => {
     const r = state.report, done = { label: 'Back', run: () => back() };
     if (!r) return { title: 'Problem report', items: [done] };
@@ -196,7 +212,12 @@ navigator.getBattery?.().then((b) => { battery = b; for (const e of ['levelchang
 setInterval(clock, 2000);
 clock();
 
-window.menuState = (s) => { state = s; draw(); };
+window.menuState = (s) => {
+  // One item more near the top: what was selected stays selected.
+  if (state && !state.found && s.found) { if (screen !== 'main') memory.main += memory.main > 0; else if (at) at++; }
+  state = s; draw();
+  if (s.due && !s.offline) check();
+};
 window.menuCommand = (m) => { const n = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b' }[m.c]; if (n) press(n); };
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b' };
 addEventListener('keydown', (e) => { if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key]); } });

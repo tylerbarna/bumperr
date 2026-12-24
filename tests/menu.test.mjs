@@ -109,6 +109,49 @@ test('check for updates', async () => {
   }, github);
 });
 
+test('update now', async () => {
+  let asked = 0;
+  await open(async ({ page, state, sent, set, on, key, choose }) => {
+    const note = () => page.textContent('#note');
+    const shown = (l) => page.waitForFunction((l) => document.querySelector('.item.on .label').textContent.startsWith(l), l);
+    // As the app does it: a version that was found comes back with the state.
+    Object.assign(state, { version: '0.9.1', updatable: true, autocheck: false, due: false }); await set();
+    await choose('Check for updates'); await shown('Update now');
+    assert.deepEqual(sent.slice(-2), [{ t: 'checked', version: '' }, { t: 'checked', version: '0.10.0' }]);
+    state.found = '0.10.0'; await set();
+    await page.screenshot({ path: 'test-results/menu-update-now.png' });
+    await key('Enter'); assert.deepEqual(sent.at(-1), { t: 'update', version: '0.10.0' });
+    state.update = { phase: 'downloading' }; await set(); assert.match(await note(), /^Downloading .* closes and opens again/); assert.equal(await on(), 'Back');
+    await page.screenshot({ path: 'test-results/menu-updating.png' });
+    await key('Escape'); assert.equal(await on(), 'Check for updates', 'one item more, but the same one is selected');
+    await key('Enter'); assert.equal(asked, 1, 'no new question while it downloads');
+    state.update = { phase: 'installing' }; await set(); assert.match(await note(), /^Installing/);
+    state.update = { phase: 'failed', why: 'The download is damaged, so nothing was changed.' }; await set();
+    assert.match(await note(), /damaged/); assert.match(await on(), /^Try again/);
+    await page.screenshot({ path: 'test-results/menu-update-failed.png' });
+    await key('Enter'); assert.deepEqual(sent.at(-1), { t: 'update', version: '0.10.0' });
+    await key('ArrowDown'); assert.match(await on(), /^Open the download page/); await key('Enter'); assert.deepEqual(sent.at(-1), { t: 'releases' });
+    await key('ArrowDown', 'ArrowDown'); assert.match(await on(), /^Check automatically/);
+    await key('Enter'); assert.deepEqual(sent.at(-1), { t: 'autocheck', on: true });
+  }, (page) => page.route((u) => u.hostname !== '127.0.0.1', (r) => { asked++; return r.fulfill({ json: { tag_name: 'v0.10.0' }, headers: { 'access-control-allow-origin': '*' } }); }));
+});
+
+test('checking once a day', async () => {
+  let asked = 0;
+  await open(async ({ page, state, sent, set, key, on }) => {
+    Object.assign(state, { version: '0.9.1', updatable: true, autocheck: true, due: true, offline: true }); await set();
+    assert.equal(asked, 0, 'not without a connection');
+    state.offline = false; await set(); await set();
+    while (!sent.some((m) => m.version === '0.10.0')) await page.waitForTimeout(20);
+    assert.equal(asked, 1); assert.deepEqual(sent.filter((m) => m.t === 'checked').map((m) => m.version), ['', '0.10.0']);
+    Object.assign(state, { due: false, found: '0.10.0' }); await set();
+    assert.equal(await on(), 'Back to Plex', 'A still goes back'); assert.ok(!sent.some((m) => m.t === 'update'));
+    await page.screenshot({ path: 'test-results/menu-found.png' });
+    await key('ArrowDown'); assert.equal(await on(), 'Version 0.10.0 is available');
+    await key('Enter'); assert.match(await on(), /^Update now/); assert.equal(asked, 1);
+  }, (page) => page.route((u) => u.hostname !== '127.0.0.1', (r) => { asked++; return r.fulfill({ json: { tag_name: 'v0.10.0' }, headers: { 'access-control-allow-origin': '*' } }); }));
+});
+
 test('problem report', () => open(async ({ page, state, sent, set, key, on, choose }) => {
   await choose('Problem reportTell us what doesn’t work');
   const asked = sent.at(-1);

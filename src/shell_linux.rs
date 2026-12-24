@@ -10,7 +10,7 @@ use crate::{
     app::{App, Ev, Shell},
     assets, policy,
     settings::{self, Settings},
-    system,
+    system, update,
 };
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde_json::{json, Value};
@@ -125,6 +125,7 @@ pub fn run() {
     // Chrome saves its cookies when it is closed in the normal way.
     app.shell.send("", "Browser.close", json!({}));
     end(&mut child);
+    update::reopen_if_updated();
 }
 
 fn end(child: &mut Child) {

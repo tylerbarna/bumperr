@@ -8,6 +8,7 @@ use crate::{
     remote::{self, command::Command, crypto::Device, Event as RemoteEvent, Remote},
     settings::Settings,
     system,
+    update::{self, Phase},
 };
 use serde::Deserialize;
 
@@ -22,6 +23,7 @@ pub enum Ev {
     Remote(RemoteEvent),
     Loaded,
     LoadFailed,
+    Update(Phase),
 }
 
 /// The window with Plex's page, and the menu that page can't see.
@@ -67,6 +69,9 @@ enum FromMenu {
     Releases,
     Report { engine: String, pads: Vec<String> },
     OpenReport,
+    Checked { version: String },
+    Autocheck { on: bool },
+    Update { version: String },
 }
 
 pub struct App<S> {
@@ -79,6 +84,9 @@ pub struct App<S> {
     /// The last few problems, for a report. Never saved.
     problems: Vec<String>,
     report: Option<Report>,
+    /// A newer version the menu has found.
+    found: Option<String>,
+    update: Option<Phase>,
 }
 
 impl<S: Shell> App<S> {
@@ -92,7 +100,10 @@ impl<S: Shell> App<S> {
             offline: false,
             problems: vec![],
             report: None,
+            found: None,
+            update: None,
         };
+        update::clean_up();
         if app.settings.remote {
             app.start_remote();
         }
@@ -126,6 +137,17 @@ impl<S: Shell> App<S> {
                 self.offline = true;
                 self.problem("Plex's page did not load");
                 self.open_menu();
+                self.refresh_menu();
+            }
+            Ev::Update(Phase::Done) => {
+                self.stop();
+                return true;
+            }
+            Ev::Update(phase) => {
+                if matches!(phase, Phase::Failed(_)) {
+                    self.problem("An update did not work");
+                }
+                self.update = Some(phase);
                 self.refresh_menu();
             }
         }
@@ -286,6 +308,25 @@ impl<S: Shell> App<S> {
                 self.refresh_menu();
                 return false;
             }
+            FromMenu::Update { version } => {
+                let busy = matches!(self.update, Some(Phase::Downloading | Phase::Installing));
+                if let Some(v) = update::newer(&version).filter(|_| !busy && update::possible()) {
+                    self.update = Some(Phase::Downloading);
+                    let send = self.shell.sender();
+                    update::start(v, move |p| send(Ev::Update(p)));
+                }
+                self.refresh_menu();
+                return false;
+            }
+            // Sent when the menu looks for a new version, and again if there is one.
+            FromMenu::Checked { version } => {
+                self.settings.checked = now();
+                self.found = update::newer(&version).or(self.found.take());
+                if matches!(self.update, Some(Phase::Failed(_))) {
+                    self.update = None;
+                }
+            }
+            FromMenu::Autocheck { on } => self.settings.auto_check = on,
             FromMenu::Zoom { to } => {
                 self.settings.zoom = to.clamp(50, 250);
                 self.shell.zoom(self.settings.zoom);
@@ -355,9 +396,14 @@ impl<S: Shell> App<S> {
         });
         let state = serde_json::json!({
             "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "offline": self.offline, "report": self.report,
+            "found": self.found, "update": self.update, "updatable": update::possible(), "autocheck": s.auto_check, "due": s.auto_check && now().abs_diff(s.checked) >= 86_400,
             "remote": { "on": self.remote.is_some(), "failed": self.remote_error, "byname": s.remote_by_name, "network": address.is_some(), "pair": pair, "pairing": self.pairing.is_some(),
                 "phones": s.devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name, "online": online.contains(&d.id) })).collect::<Vec<_>>() },
         });
         self.shell.menu_script(&format!("window.menuState&&window.menuState({state})"));
     }
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs())
 }

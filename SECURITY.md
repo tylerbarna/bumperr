@@ -11,7 +11,7 @@ The app has no account, no tracking and no server of its own. It connects to:
 - Plex, and what Plex's web app connects to, such as your own server
 - the sign-in page of Google, Apple or Facebook, if you choose to use it
 - phones you added, on your home network
-- GitHub, only when you choose “Check for updates” in the menu. Like every website, it then sees your internet address and the browser's version, and nothing else about you
+- GitHub, only when you choose “Check for updates” or “Update now” in the menu. If you turn on “Check automatically”, which is off at first, it is also asked once a day when you open the menu. Like every website, it then sees your internet address and the browser's version, and nothing else about you
 
 The browser underneath also makes connections of its own, as it does in every other app that uses it. On Windows that is Microsoft's WebView2, on Linux it's Chrome or the browser you chose. Examples are checks for dangerous websites and updates of its parts. Those go to the browser's maker and follow its privacy terms, not this project's. What Plex collects is up to Plex.
 
@@ -27,6 +27,12 @@ Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\Bumperr\Profile`, as in
 - The page can ask the app for four things: move or click the mouse inside the page, press one of 13 keys, type text, and open the app's menu. It also tells the app what is playing, which only paired phones get to see, and which action didn't work, for a problem report. Anything that looks like an address or a key is dropped from that. It can't reach your files, start programs or change settings.
 - The app's menu, including the pairing code, runs in a separate web view that the page can't see.
 - Camera, microphone, location, notifications and downloads are refused.
+
+## Updates
+
+Bumperr never downloads or installs anything by itself. When you choose “Update now”, it downloads the new version from this project's GitHub page over HTTPS, using the system's own `curl`, into a folder only your account can open. It then compares the file with the checksum in the same release, and changes nothing if they differ.
+
+The checksum finds a damaged or incomplete download. It can't show who made the file, because releases aren't signed. As when you download it yourself, you trust GitHub and this project's account there.
 
 ## The phone remote
 

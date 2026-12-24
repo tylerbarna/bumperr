@@ -16,6 +16,7 @@ mod shell;
 #[path = "shell_windows.rs"]
 mod shell;
 mod system;
+mod update;
 
 fn main() {
     #[cfg(debug_assertions)]

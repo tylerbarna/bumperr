@@ -5,6 +5,7 @@ Unicode true
 !include LogicLib.nsh
 !include x64.nsh
 !include WinVer.nsh
+!include FileFunc.nsh
 
 !define NAME "Bumperr"
 !define TITLE "Bumperr for Plex (Unofficial)"
@@ -63,9 +64,29 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+; Bumperr's own update runs this with /S /REOPEN. It has closed by then, so it
+; is opened again in any case, also if nothing could be installed.
+Function Reopen
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/REOPEN" $1
+  ${IfNot} ${Errors}
+  ${AndIf} ${FileExists} "$INSTDIR\bumperr.exe"
+    Exec '"$INSTDIR\bumperr.exe"'
+  ${EndIf}
+FunctionEnd
+Function .onInstSuccess
+  Call Reopen
+FunctionEnd
+Function .onInstFailed
+  Call Reopen
+FunctionEnd
+
 Section
   Call CloseApp
   SetOutPath "$INSTDIR"
+  ; First next to the old one, so a full disk can't leave you without either.
+  File "/oname=bumperr.new" "${EXE}"
   ; A program that is still running can't be replaced. Say so, instead of
   ; reporting success with the old version in place.
   again:
@@ -73,10 +94,11 @@ Section
   Delete "$INSTDIR\bumperr.exe"
   ${If} ${Errors}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still open. Close it, then try again." /SD IDCANCEL IDRETRY again
+    Delete "$INSTDIR\bumperr.new"
     SetErrorLevel 2
     Abort "Not installed: the app is still open."
   ${EndIf}
-  File "/oname=bumperr.exe" "${EXE}"
+  Rename "$INSTDIR\bumperr.new" "$INSTDIR\bumperr.exe"
   File "/oname=WebView2Loader.dll" "${LOADER}"
   File "/oname=License.txt" "..\LICENSE"
   File "/oname=Third-party notices.txt" "..\THIRD_PARTY_NOTICES.md"
@@ -109,6 +131,7 @@ Section "Uninstall"
   Call un.CloseApp
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$INSTDIR\bumperr.exe"
+  Delete "$INSTDIR\bumperr.new"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\License.txt"
   Delete "$INSTDIR\Third-party notices.txt"
