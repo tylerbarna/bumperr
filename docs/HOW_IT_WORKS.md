@@ -36,7 +36,8 @@ Plex's class names change with every version, so the engine doesn't use them.
 4. **Layers.** Menus and dialogs are recognised by role, or by being drawn outside the page's main part. If a layer can't be closed, it stops holding the controller.
 5. **Doing things.** Each action has several ways, for example the page's own media controls, then a keyboard shortcut, then the video itself. The engine checks whether it worked, tries the next way if not, and starts with the one that worked next time. Leaving the player ends with reloading the page, so there is always a way out.
 6. **Real input.** Clicks go through the browser's DevTools channel, because pages treat scripted clicks differently. The engine measures where they arrive and corrects for display scaling. If none arrive, it falls back to scripted clicks.
-7. **The pointer** needs nothing from the page at all.
+7. **Preview pictures.** The mouse is put over Plex's own bar, and the picture that Plex then shows is shown larger. Bumperr doesn't ask the server for anything itself. If no picture appears, or it doesn't load, only the times and the bar are shown.
+8. **The pointer** needs nothing from the page at all.
 
 In one place names are used as a hint: buttons called "close" or "stop" in the player. If there are none, the next way is tried.
 

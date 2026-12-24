@@ -1,6 +1,6 @@
 [package]
 name = "bumperr"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 description = "Bumperr: an unofficial full-screen Plex Web wrapper for Windows and Linux handhelds, with controller navigation and a phone remote"

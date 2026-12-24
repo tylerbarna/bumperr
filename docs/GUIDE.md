@@ -46,7 +46,7 @@ Get-FileHash .\Bumperr-Setup.exe
 
 The handheld has to send real controller buttons, not a mouse and keyboard.
 
-- **ROG Ally:** open Armoury Crate's Command Center and set **Control Mode** to **Gamepad**.
+- **ROG Ally:** press the Command Center button and switch **Control Mode** to **Gamepad**. Bumperr doesn't work in Desktop mode, where the controls act as a mouse and keyboard. Don't rely on Auto either: it may choose Desktop, because Bumperr isn't a game. If a stick moves the mouse arrow, the mode is wrong.
 - **Other handhelds:** look in the maker's own software for a setting called gamepad, controller or Xbox mode.
 - **External controllers:** connect them by USB, or pair them in Windows under **Settings › Bluetooth & devices**. You can do this while Bumperr is open. All connected controllers work at the same time.
 - **Steam:** if it's running, its desktop layout can turn the controls into a mouse. Close Steam or turn that layout off.
@@ -89,12 +89,16 @@ A frame shows what is selected. Move it with the D-pad or the left stick.
 | Button | What it does |
 | :--- | :--- |
 | **A** or **X** | Pause and play. **A** also takes an offer on the screen, such as "Skip intro" |
-| Left, right | Back 10 seconds, forward 30 seconds |
+| Left, right | Choose another place in the film. See below |
 | **LT**, **RT** | Back or forward 10 minutes |
 | **LB**, **RB** | Previous or next episode |
 | **Y** | Subtitles. **LB** and **RB** then switch to sound and quality |
 | Up, down | Show the player's controls |
 | **B** | Hide the controls, or leave the player |
+
+**Jump to another place:** press left or right. A bar shows the place you would go to, while the film goes on. Each press is 10 seconds, and holding goes faster and faster. **A** jumps there, and so does waiting for a moment. **B** cancels. The stick needs a firm push, and the first one only shows the bar, so touching it by accident does nothing.
+
+**Preview pictures** appear above the bar if your Plex server has made them. Whoever runs the server can turn them on in the library's settings, as **video preview thumbnails**. Without them you see the times and the bar, and everything else works the same.
 
 **Subtitles, sound and quality:** press **Y**, choose with up and down, and press **A**. The film goes on, and the choices close by themselves. If Bumperr can't find them, it shows the player's controls instead: the settings icon there has the same choices.
 
@@ -144,6 +148,7 @@ This works with iPhone and Android, in the phone's browser. There's nothing to i
 2. In Bumperr, open **Menu › Phone remote** and turn it on.
 3. The first time, Windows asks about network access. Allow it on **private networks**. You need the touchscreen for this, and the question can appear behind Bumperr.
 4. Choose **Add a phone** and point the phone's camera at the code.
+5. On the phone, **Layout** switches between a simple, a standard and a full remote.
 
 The remote is off until you turn it on, and only phones you added can use it. Use it only on a home network you trust. [More about the phone remote](PHONE_REMOTE.md), including the home screen icon and what to do if it doesn't connect.
 
@@ -179,3 +184,6 @@ Small changes shouldn't. Bumperr finds buttons and rows by where they are on the
 
 **Something else is wrong.**
 See [If something doesn't work](TROUBLESHOOTING.md).
+
+**What does the owner of the Plex server see?**
+The device is called **Bumperr**, where Plex's web app would give the browser's name. The product is still called Plex Web, because that is what runs inside.

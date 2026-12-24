@@ -13,6 +13,8 @@ The app has no account, no tracking and no server of its own. It connects to:
 - phones you added, on your home network
 - GitHub, only when you choose “Check for updates” or “Update now” in the menu. If you turn on “Check automatically”, which is off at first, it is also asked once a day when you open the menu. Like every website, it then sees your internet address and the browser's version, and nothing else about you
 
+Plex servers get the name “Bumperr” as the device's name, in place of the browser's name that Plex's web app sends. The handheld's own name isn't sent.
+
 The browser underneath also makes connections of its own, as it does in every other app that uses it. On Windows that is Microsoft's WebView2, on Linux it's Chrome or the browser you chose. Examples are checks for dangerous websites and updates of its parts. Those go to the browser's maker and follow its privacy terms, not this project's. What Plex collects is up to Plex.
 
 A problem report is only put together when you choose it, and the app never sends it. It contains the app's and browser's version, Windows or Linux, the names of connected controllers, a few settings and the last few things that didn't work. You see the exact text, and send it yourself on GitHub. The list of problems is kept in memory only, until the app closes.

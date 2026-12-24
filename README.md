@@ -8,13 +8,14 @@ It opens Plex's own web app full screen and adds what's missing: controller supp
 
 | On the handheld | On the phone |
 | :---: | :---: |
-| <img src="docs/images/menu.png" width="330" alt="The app's menu: home, search, phone remote, buttons, pointer, size"> | <img src="docs/images/phone.png" width="230" alt="The phone remote: what is playing, a text field, a D-pad and playback buttons"> |
+| <img src="docs/images/menu.png" width="330" alt="The app's menu: home, search, phone remote, buttons, pointer, size"> | <img src="docs/images/phone.png" width="230" alt="The phone remote in its standard layout: what is playing, a D-pad, subtitles, playback and volume"> |
 
 ## What it does
 
 - **Controller:** works with the handheld's own controls and with Xbox, PlayStation, Switch and most other controllers, by USB or Bluetooth. You can connect and disconnect them at any time.
 - **Everything in Plex:** libraries, tabs, search, item menus, settings, choosing a user, subtitles, sound and quality.
-- **Phone remote:** for iPhone and Android, in the browser. There's no app to install and no account.
+- **Calm seeking:** left and right show where you would jump to, with Plex's preview pictures if your server has them. Nothing jumps until you say so.
+- **Phone remote:** for iPhone and Android, in the browser, with a simple, a standard and a full layout. There's no app to install and no account.
 - **Your way:** change what the buttons do, switch subtitles with one button, and update from the menu.
 - **Stays signed in:** your Plex sign-in and settings are kept on the device, also after an update.
 - **Small:** the download is under 1 MB. It uses the WebView2 browser that is already part of Windows 11, or Google Chrome on Linux.
@@ -22,15 +23,17 @@ It opens Plex's own web app full screen and adds what's missing: controller supp
 
 ## Status
 
-This is a first version. On a ROG Ally, the installer, navigation, playback, signing in and staying signed in were tried with simulated button presses. The phone remote was tested in desktop Chrome and in Safari on a simulated iPhone. The Linux version was tried on Debian with Google Chrome from Flathub and a simulated controller, not yet on a Steam Deck. Reports from real controllers, phones and other handhelds are very welcome.
+This is an early version. On a ROG Ally, the installer, navigation, playback, signing in and staying signed in were tried with simulated button presses. The phone remote was tested in desktop Chrome and in Safari on a simulated iPhone. The Linux version was tried on Debian with Google Chrome from Flathub and a simulated controller, not yet on a Steam Deck. Reports from real controllers, phones and other handhelds are very welcome.
 
 ## Install
 
 1. On the handheld, download **[Bumperr-Setup.exe](https://github.com/tylerbarna/bumperr/releases/latest/download/Bumperr-Setup.exe)** and open it. It needs no administrator rights.
 2. Windows may warn you that the publisher is unknown, because the app isn't signed: choose **More info**, then **Run anyway**.
-3. Open **Bumperr** from the Start menu and sign in to Plex with **Continue with Email**.
+3. **On a ROG Ally, set the controls to Gamepad:** press the Command Center button and switch **Control Mode** to **Gamepad**.
+4. Open **Bumperr** from the Start menu and sign in to Plex with **Continue with Email**.
 
-**On a ROG Ally:** set **Control Mode** to **Gamepad** in Armoury Crate's Command Center. In Desktop mode the controls act as a mouse and keyboard instead.
+> [!IMPORTANT]
+> Bumperr needs **Gamepad** mode on a ROG Ally. In Desktop mode the controls act as a mouse and keyboard, and Auto may choose that too, because Bumperr isn't a game. If a stick moves the mouse arrow or the buttons do nothing, check this first.
 
 **On a Steam Deck or other Linux handheld:** see [Bumperr on Linux](docs/LINUX.md).
 
@@ -40,7 +43,7 @@ This is a first version. On a ROG Ally, the installer, navigation, playback, sig
 
 | Button | Everywhere | While watching |
 | :--- | :--- | :--- |
-| D-pad, left stick | Move | Left and right: back 10 or forward 30 seconds. Up and down: show the controls |
+| D-pad, left stick | Move | Left and right: choose a place, then A to jump. Up and down: show the controls |
 | A | Choose | Pause and play. Also takes an offer such as "Skip intro" |
 | B | Back. Hold for Home | Leave the player |
 | X | Play the selected item | Pause and play |
