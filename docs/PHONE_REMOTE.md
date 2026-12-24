@@ -13,7 +13,7 @@ Each code works for one phone, for five minutes. For another phone, make a new c
 
 ## Put it on the home screen
 
-- **iPhone:** in Safari, choose **Share › Add to Home Screen**. Do this after the remote says **Connected**, because the icon remembers that exact address.
+- **iPhone:** in Safari, choose **Share › Add to Home Screen**. In newer versions, **Share** is behind the **•••** button, and you may have to tap **View More** first. Do this after the remote says **Connected**, because the icon remembers that exact address.
 - **Android:** in Chrome, choose **⋮ › Add to Home screen**. It opens in the browser.
 
 ## Use it
