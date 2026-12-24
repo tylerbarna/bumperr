@@ -1,0 +1,89 @@
+<!doctype html><meta charset="utf-8"><title>Mock</title>
+<!-- A stand-in with the same kinds of structure as Plex Web 4.163: rows that build
+     their items while scrolling, buttons that only exist while hovering, a menu
+     without a menu role, tiles without links. ?v=changed takes away every
+     shortcut, role, media handler and label, as if the site had been redesigned. -->
+<style>
+ body{margin:0;background:#1b1b1f;color:#ddd;font:15px sans-serif;overflow:hidden} a{color:inherit;text-decoration:none}
+ #top{position:fixed;inset:0 0 auto 0;height:60px;background:#111;z-index:5;display:flex;gap:12px;align-items:center;padding:0 12px}
+ #side{position:fixed;top:60px;left:0;width:200px;bottom:0;overflow:auto} #side a{display:block;padding:10px}
+ #main{position:fixed;top:60px;left:200px;right:0;bottom:0;overflow:hidden auto;padding:0 20px}
+ .row{position:relative;height:250px;overflow:scroll hidden;scrollbar-width:none} .row>div{position:relative;height:240px}
+ .card{position:absolute;width:150px;height:220px} .card>a.p{position:absolute;inset:0;background:#345} .card button{position:absolute;width:30px;height:30px}
+ .tabs{display:flex;gap:20px;height:44px;align-items:center} .tabs a{color:#999} .tabs a.now{color:#fc6}
+ #pop{position:absolute;z-index:1014;background:#000;width:180px} #pop button{display:block;width:100%;height:30px}
+ #player{position:fixed;inset:0;background:#000;z-index:9} #player video{position:absolute;inset:0;width:100%;height:100%}
+ #bar{position:absolute;left:0;right:0;bottom:0;height:80px;background:#222;display:flex;justify-content:center;gap:16px;align-items:center;transition:transform .25s} #bar.off{transform:translateY(90px)}
+ #panel{position:absolute;left:0;right:0;bottom:80px;height:200px;background:#444} .tile{display:inline-block;width:100px;height:120px;margin:20px;background:#633;cursor:pointer}
+</style>
+<div id="app"></div><div id="modal-root"></div>
+<script>
+const changed = new URLSearchParams(location.search).get('v') === 'changed';
+const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+window.events = []; const note = (s) => window.events.push(s);
+const app = document.querySelector('#app'), modal = document.querySelector('#modal-root');
+const shell = () => { app.innerHTML = ''; app.append(
+  $('<div id="top"><a id="logo" href="#!/">Logo</a><input id="search" type="search" aria-label="Search"><a id="gear" href="#!/settings">Settings</a></div>'),
+  $('<div id="side"><a id="s-home" href="#!/">Home</a><a id="s-lib" href="#!/library">Library</a><a id="s-tv" href="#!/tv">Shows</a></div>'), $('<div id="main"></div>'));
+  return document.querySelector('#main'); };
+function row(main, n, count, name) {
+  main.append($(`<h2><a id="h${n}" href="#!/hub/${n}">${name}</a></h2>`));
+  const r = $('<div class="row"><div></div></div>'); r.id = `row${n}`; r.firstChild.style.width = `${count * 170}px`; main.append(r);
+  const draw = () => { const a = Math.max(0, Math.floor(r.scrollLeft / 170) - 1), b = Math.min(count, a + Math.ceil(r.clientWidth / 170) + 3);
+    const want = new Set(); for (let i = a; i < b; i++) want.add(`c${n}-${i}`);
+    for (const c of [...r.firstChild.children]) if (!want.has(c.dataset.k)) c.remove();
+    for (const k of want) if (!r.querySelector(`[data-k="${k}"]`)) r.firstChild.append(card(k, +k.split('-')[1])); };
+  r.addEventListener('scroll', draw); draw();
+}
+function card(k, i) {
+  const c = $(`<div class="card" data-k="${k}" style="left:${i * 170}px"><a class="p" id="${k}" href="#!/item/${k}" ${changed ? '' : `aria-label="Item ${k}"`}></a><a tabindex="-1" id="t${k}" href="#!/item/${k}" style="position:absolute;top:222px">Title ${k}</a></div>`);
+  c.addEventListener('mouseenter', () => {
+    const play = $(`<button tabindex="-1" id="play-${k}" style="left:60px;top:95px">P</button>`), more = $(`<button tabindex="-1" ${changed ? '' : 'aria-haspopup="true"'} id="more-${k}" style="right:0;bottom:0">M</button>`), pick = $(`<button tabindex="-1" style="left:0;top:0">o</button>`);
+    play.onclick = () => { note(`play ${k}`); player(); }; more.onclick = (e) => { note(`more ${k}`); menu(e.clientX, e.clientY); }; pick.onclick = () => note('WRONG select'); c.append(play, more, pick); });
+  c.addEventListener('mouseleave', () => c.querySelectorAll('button').forEach((b) => b.remove()));
+  return c;
+}
+// Live channels: a button, and on hover a play button of the same size over it.
+function channel(main, i) {
+  const c = $(`<div style="position:relative;display:inline-block;width:200px;height:120px;margin:0 20px 0 0"><button id="ch${i}" style="position:absolute;inset:0;width:100%">Channel</button></div>`);
+  c.addEventListener('mouseenter', () => { const b = $(`<button tabindex="-1" id="over${i}" style="position:absolute;inset:0;width:100%">Play</button>`); b.onclick = () => { note(`channel ${i}`); player(); }; c.append(b); });
+  c.addEventListener('mouseleave', () => c.querySelector('[tabindex]')?.remove());
+  main.append(c);
+}
+function menu(x, y) {
+  const p = $(`<div id="pop" style="left:${Math.min(x, innerWidth - 190)}px;top:${Math.min(y, innerHeight - 130)}px"></div>`);
+  ['Play next', 'Add to list', 'Get info'].forEach((t, i) => { const b = $(`<button ${changed ? '' : 'role="menuitem"'} id="m${i}">${t}</button>`); b.onclick = () => { note(`menu ${t}`); p.remove(); }; p.append(b); });
+  modal.append(p);
+  if (!changed) addEventListener('keydown', function f(e) { if (e.key === 'Escape') { p.remove(); removeEventListener('keydown', f); } });
+  setTimeout(() => addEventListener('mousedown', function f(e) { if (!p.contains(e.target)) { p.remove(); removeEventListener('mousedown', f); } }), 0);
+}
+const wav = (() => { const n = 8000 * 600, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer); const s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+  s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); })();
+function player() {
+  const p = $('<div id="player"><video autoplay></video><a id="heading" href="#!/elsewhere" style="position:absolute;left:20px;top:20px;width:120px;height:30px">Film title</a><div id="bar"><button id="prev">&lt;</button><button id="pp">II</button><button id="stop">S</button><button id="set">O</button></div></div>');
+  const v = p.querySelector('video'), bar = p.querySelector('#bar'); v.src = wav; app.append(p); window.video = v;
+  let t; const wake = () => { bar.classList.remove('off'); p.querySelector('#heading').style.visibility = ''; clearTimeout(t); t = setTimeout(() => { bar.classList.add('off'); p.querySelector('#heading').style.visibility = 'hidden'; }, 1500); }; p.addEventListener('mousemove', wake); wake();
+  window.offer = () => { const b = $('<button id="skip" style="position:absolute;right:40px;bottom:120px;width:130px;height:44px">Skip intro</button>'); b.onclick = () => { note('skipped'); b.remove(); }; p.append(b); };
+  const close = () => { v.pause(); p.remove(); removeEventListener('keydown', keys); note('closed'); };
+  const toggle = () => { if (v.paused) v.play(); else v.pause(); };
+  p.querySelector('#pp').onclick = () => { note('pp'); toggle(); }; p.querySelector('#stop').onclick = close;
+  p.querySelector('#set').onclick = () => { const o = p.querySelector('#panel'); if (o) { o.remove(); return; } p.append($('<div id="panel"><label>Subtitles <select id="subs"><option>None</option><option>English</option><option>Danish</option></select></label></div>')); p.querySelector('#subs').onchange = (e) => note(`subs ${e.target.value}`); };
+  // Like the real one: with the settings panel open, shortcuts do nothing.
+  function keys(e) { if (changed || p.querySelector('#panel')) return; note(`key ${e.key}`); if (e.key === ' ') toggle(); if (e.key === 'ArrowRight') v.currentTime += 30; if (e.key === 'ArrowLeft') v.currentTime -= 10; if (e.key === 'ArrowUp') v.volume = Math.min(1, v.volume + .05); if (e.key === 'ArrowDown') v.volume -= .05; if (e.key === 'x') close(); }
+  addEventListener('keydown', keys);
+  if (!changed) { navigator.mediaSession.metadata = new MediaMetadata({ title: 'A Test Film', artist: 'Someone' }); navigator.mediaSession.setActionHandler('play', () => v.play()); navigator.mediaSession.setActionHandler('pause', () => v.pause()); navigator.mediaSession.setActionHandler('stop', close); }
+  else addEventListener('hashchange', () => p.isConnected && close(), { once: true });
+}
+function draw() {
+  const h = location.hash; modal.innerHTML = '';
+  if (h.startsWith('#!/users')) { app.innerHTML = ''; ['One', 'Two'].forEach((n, i) => { const a = $(`<a class="tile" id="u${i}">${n}</a>`); a.onclick = () => { note(`user ${n}`); location.hash = '#!/'; }; app.append(a); }); return; }
+  const main = shell();
+  if (h.startsWith('#!/item')) { main.append($('<h1>Item</h1>'), $('<button id="mainplay" style="background:#e5a00d;width:120px;height:40px;border:0">Play</button>'), $('<button id="other" style="width:40px;height:40px">i</button>')); main.querySelector('#mainplay').onclick = player; return; }
+  if (h.startsWith('#!/settings')) { main.append($('<p><label>Language <select id="lang"><option>English</option><option>Danish</option><option>Welsh</option></select></label></p>'), $('<p><input type="checkbox" id="chk"></p>'), $('<p><input id="name" type="text" aria-label="Name"></p>'), $('<p><input id="pw" type="password"></p>')); main.querySelector('#lang').onchange = (e) => note(`lang ${e.target.value}`); return; }
+  if (h.startsWith('#!/tv')) { for (let i = 0; i < 4; i++) channel(main, i); return; }
+  const tabs = h.startsWith('#!/library') || h.startsWith('#!/tab');
+  if (tabs) { const at = h.startsWith('#!/tab') ? +h.at(-1) : 0; main.append($(`<div class="tabs">${['First', 'Second', 'Third'].map((t, i) => `<a id="tab${i}" class="${i === at ? 'now' : ''}" href="#!/tab/${i}">${t}</a>`).join('')}</div>`)); }
+  row(main, 0, 3, 'Continue'); row(main, 1, 400, 'Recent'); row(main, 2, 30, 'Old');
+}
+addEventListener('hashchange', draw); draw();
+</script>

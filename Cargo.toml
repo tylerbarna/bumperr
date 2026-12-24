@@ -1,0 +1,31 @@
+[package]
+name = "plex-for-handhelds"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Unofficial full-screen Plex Web wrapper for Windows handhelds, with controller navigation and a phone remote"
+build = "build.rs"
+
+[dependencies]
+wry = "0.58"
+tao = "0.38"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+crypto_secretbox = "0.1"
+sha2 = "0.10"
+getrandom = "0.3"
+base64 = "0.22"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+httparse = "1"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_SystemInformation"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

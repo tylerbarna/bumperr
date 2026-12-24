@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Remote</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#101218">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Remote">
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/remote.css">
+<div id="app">
+  <header><i id="dot"></i><span id="status" role="status">Connecting…</span><button id="menu" data-c="menu">Menu</button></header>
+  <section id="now" hidden>
+    <strong id="title"></strong><span id="sub"></span>
+    <input id="seek" type="range" min="0" max="100" value="0" aria-label="Position"><div class="times"><span id="at"></span><span id="of"></span></div>
+  </section>
+  <form id="typing" hidden autocomplete="off">
+    <input id="text" aria-label="Text to type on the handheld" placeholder="Type here" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200">
+    <button type="submit">Send</button><button type="button" data-c="erase" data-hold aria-label="Delete a letter">⌫</button><button type="button" data-c="enter">Enter</button>
+  </form>
+  <section id="pad">
+    <button class="d up" data-c="up" data-hold aria-label="Up"></button><button class="d left" data-c="left" data-hold aria-label="Left"></button>
+    <button class="ok" data-c="ok">OK</button>
+    <button class="d right" data-c="right" data-hold aria-label="Right"></button><button class="d down" data-c="down" data-hold aria-label="Down"></button>
+  </section>
+  <section id="touch" hidden aria-label="Touchpad"><p>Slide to move the pointer, tap to click. Two fingers scroll.</p></section>
+  <nav class="row">
+    <button data-c="back">Back</button><button data-c="home">Home</button><button data-c="search">Search</button><button id="mode" aria-pressed="false">Touchpad</button>
+  </nav>
+  <nav class="row extra">
+    <button data-c="tabprev">Tab ‹</button><button data-c="playitem">Play item</button><button data-c="info">Options</button><button data-c="tabnext">Tab ›</button>
+  </nav>
+  <nav class="row play">
+    <button data-c="prev" aria-label="Previous">⏮&#xFE0E;</button><button data-c="rew" data-hold aria-label="Back 10 seconds">−10</button><button id="pp" data-c="playpause" aria-label="Play or pause">⏯&#xFE0E;</button><button data-c="fwd" data-hold aria-label="Forward 30 seconds">+30</button><button data-c="next" aria-label="Next">⏭&#xFE0E;</button>
+  </nav>
+  <nav class="row">
+    <button data-c="voldown" data-hold>Vol −</button><button data-c="mute" id="mute">Mute</button><button data-c="volup" data-hold>Vol +</button><button data-c="stop">Stop</button>
+  </nav>
+  <p id="tip" hidden></p>
+</div>
+<script src="/nacl.js"></script><script src="/remote.js"></script>
+</html>
