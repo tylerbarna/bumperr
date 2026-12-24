@@ -154,7 +154,7 @@ The remote is off until you turn it on, and only phones you added can use it. Us
 No. Bumperr is a free community project. It is not made by, connected to or endorsed by Plex Inc.
 
 **Can Bumperr see my password or my library?**
-You sign in on Plex's own page inside Bumperr. Bumperr doesn't read or store your password, and it sends nothing to its makers. [Security and privacy](../SECURITY.md) has the details.
+You sign in on Plex's own page inside Bumperr. What you type with the on-screen keyboard or a phone passes through Bumperr to that page, but Bumperr doesn't store it. It sends nothing to its makers. [Security and privacy](../SECURITY.md) has the details.
 
 **Where are my settings?**
 In `%LOCALAPPDATA%\Bumperr`. Plex's sign-in is in the `Profile` folder there, so don't share that folder.

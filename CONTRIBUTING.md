@@ -8,7 +8,7 @@ Open an issue and say:
 - the version, shown at the bottom of the app's menu
 - where in Plex you were, which button you pressed and what happened
 
-Plex's version is helpful too: **Settings › General** in Plex. Please hide names, addresses and tokens in screenshots.
+Plex's version is helpful too: **Settings › General** in Plex. Issues are public, so please remove names, addresses, server names and tokens from screenshots and logs.
 
 ## Set up
 

@@ -60,6 +60,8 @@ sudo firewall-cmd --permanent --add-port=48710/tcp && sudo firewall-cmd --reload
 BUMPERR_LOG=1 ~/.local/bin/bumperr
 ```
 
+The messages come mostly from Chrome and can contain names of your device, folders and servers. Remove those before you share them.
+
 **The controller does nothing.** Press a button once. In Gaming Mode, check that the layout is a gamepad one. In Desktop Mode, Steam's desktop layout turns the controls into a mouse.
 
 **Use another browser.** Give its program in `BUMPERR_BROWSER`:
