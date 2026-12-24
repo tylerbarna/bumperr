@@ -12,9 +12,45 @@ const SELECTOR = [
 const isText = (el) => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
   (el.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image|hidden)$/.test(el.type)));
 
-const parentOf = (el) => el.parentElement || (el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : null);
+// Plex's sign-in form is a page inside the page. Frames from the same site are
+// treated as part of it; others can only be reached with the pointer.
+const inner = (frame) => { try { return frame.contentDocument; } catch (e) { return null; } };
+const frameOf = (el) => { const v = el.ownerDocument.defaultView; return v && v !== window ? v.frameElement : null; };
+function documents() {
+  const all = [document];
+  for (let i = 0; i < all.length && all.length < 6; i += 1) {
+    for (const f of all[i].querySelectorAll('iframe')) {
+      const d = inner(f);
+      if (d && d.body && isShown(f) && f.clientWidth > 60 && f.clientHeight > 40) all.push(d);
+    }
+  }
+  return all;
+}
+const findAll = (root, selector) => (root === document ? documents().flatMap((d) => [...d.querySelectorAll(selector)]) : [...root.querySelectorAll(selector)]);
+function offsetOf(el) {
+  let x = 0, y = 0;
+  for (let f = frameOf(el); f; f = frameOf(f)) { const r = f.getBoundingClientRect(); x += r.left + f.clientLeft; y += r.top + f.clientTop; }
+  return { x, y };
+}
+function elementAt(x, y) {
+  let h = document.elementFromPoint(x, y);
+  while (h && h.tagName === 'IFRAME' && inner(h)) {
+    const o = offsetOf(h), r = h.getBoundingClientRect();
+    const next = inner(h).elementFromPoint(x - o.x - r.left - h.clientLeft, y - o.y - r.top - h.clientTop);
+    if (!next) break;
+    h = next;
+  }
+  return h;
+}
+function activeElement() {
+  let a = document.activeElement;
+  while (a && a.tagName === 'IFRAME' && inner(a) && inner(a).activeElement) a = inner(a).activeElement;
+  return a;
+}
+
+const parentOf = (el) => el.parentElement || (el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : frameOf(el));
 const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
-const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+const box = (el) => { const r = el.getBoundingClientRect(), o = offsetOf(el); return { left: r.left + o.x, top: r.top + o.y, right: r.right + o.x, bottom: r.bottom + o.y }; };
 const mid = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
 
 function isShown(el) {
@@ -89,7 +125,7 @@ function sameCard(el, over) {
 
 function hits(el, x, y) {
   if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
-  const h = document.elementFromPoint(x, y);
+  const h = elementAt(x, y);
   return !!h && (h === el || el.contains(h) || (el.labels && [...el.labels].some((l) => l.contains(h))) || sameCard(el, h));
 }
 
@@ -121,7 +157,7 @@ function collect(opt) {
     if (!isUncovered(el, r)) return;
     out.push({ el, rect: full });
   };
-  for (const el of root.querySelectorAll(SELECTOR)) {
+  for (const el of findAll(root, SELECTOR)) {
     const role = el.getAttribute('role') || '';
     const ti = el.getAttribute('tabindex');
     // The page itself says "not in the tab order": duplicates and extras.
@@ -133,7 +169,7 @@ function collect(opt) {
   }
   if (out.length < 2 && !opt?.noGuess) {
     // Nothing we recognise: take whatever shows the "clickable" pointer.
-    for (const el of root.querySelectorAll('div,span,li,img,label')) {
+    for (const el of findAll(root, 'div,span,li,img,label')) {
       if (getComputedStyle(el).cursor !== 'pointer') continue;
       const p = parentOf(el);
       if (p && getComputedStyle(p).cursor === 'pointer') continue;

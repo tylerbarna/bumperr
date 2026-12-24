@@ -35,29 +35,43 @@ let ringWanted = false;
 
 // ---- Real input, checked ----------------------------------------------------
 let scale = 1, trusted = true, seenMove = null;
-addEventListener('mousemove', (e) => {
-  if (!e.isTrusted) return;
-  seenMove = { x: e.clientX, y: e.clientY, t: performance.now() };
-}, true);
+// Frames report their own mouse moves, so each one has to be listened to.
+const watched = new WeakSet();
+function watchMouse() {
+  for (const d of documents()) {
+    if (watched.has(d)) continue;
+    watched.add(d);
+    d.addEventListener('mousemove', (e) => {
+      if (!e.isTrusted) return;
+      const o = d === document ? { x: 0, y: 0 } : offsetOf(d.documentElement);
+      seenMove = { x: e.clientX + o.x, y: e.clientY + o.y, t: performance.now() };
+    }, true);
+  }
+}
 const keyDescribe = { Escape: 27, Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ' ': 32, x: 88, '/': 191 };
 
 async function moveTo(x, y) {
+  watchMouse();
   const aim = (off = 0) => post({ t: 'mouse', k: 'move', x: (x + off) * scale, y: y * scale });
   // The browser only reports a move if the position changes.
   if (seenMove && Math.abs(seenMove.x - x) < 1.5 && Math.abs(seenMove.y - y) < 1.5) { aim(4); await sleep(20); }
-  const t0 = performance.now();
-  aim();
-  if (!await until(() => seenMove && seenMove.t >= t0, 160)) return false;
   // Display scaling or page zoom can shift the target: measure and correct.
-  if (Math.abs(seenMove.x - x) > 2 || Math.abs(seenMove.y - y) > 2) {
-    const got = Math.hypot(seenMove.x, seenMove.y), want = Math.hypot(x, y);
-    if (got > 5 && want > 5) { scale = Math.min(5, Math.max(0.2, scale * (want / got))); aim(); await sleep(40); }
+  // One odd reading can be the real mouse, so only two in a row count.
+  let odd = 0;
+  for (let i = 0; i < 4; i += 1) {
+    const t0 = performance.now();
+    aim(i % 2);
+    if (!await until(() => seenMove && seenMove.t >= t0, 160)) { if (i) continue; return false; }
+    const want = { x: x + i % 2, y };
+    if (Math.abs(seenMove.x - want.x) <= 2 && Math.abs(seenMove.y - want.y) <= 2) return true;
+    const ratio = Math.hypot(want.x, want.y) / Math.max(1, Math.hypot(seenMove.x, seenMove.y));
+    if (odd && Math.abs(ratio / odd - 1) < 0.02) { scale = Math.min(5, Math.max(0.2, scale * ratio)); odd = 0; } else odd = ratio;
   }
   return true;
 }
 function sendKey(key, mods) {
   if (trusted) { post({ t: 'key', key, mods: mods || 0 }); return; }
-  const target = document.activeElement || document.body;
+  const target = activeElement() || document.body;
   for (const type of ['keydown', 'keyup']) {
     target.dispatchEvent(new KeyboardEvent(type, { key, keyCode: keyDescribe[key], which: keyDescribe[key], bubbles: true, cancelable: true, shiftKey: mods === 8 }));
   }
@@ -66,7 +80,7 @@ async function clickAt(x, y, el) {
   const real = await moveTo(x, y);
   trusted = real;
   if (real) { post({ t: 'mouse', k: 'click', x: x * scale, y: y * scale }); return; }
-  const target = el || document.elementFromPoint(x, y);
+  const target = el || elementAt(x, y);
   if (target) { if (isText(target)) target.focus(); target.click(); }
 }
 
@@ -94,7 +108,7 @@ function bigVideo() {
   return null;
 }
 const media = () => bigVideo() || [...document.querySelectorAll('video,audio')].find((m) => !m.paused) || document.querySelector('video,audio');
-const neutral = () => { const a = document.activeElement; if (a && a !== document.body && !isText(a)) a.blur(); };
+const neutral = () => { const a = activeElement(); if (a && a !== document.body && !isText(a)) a.blur(); };
 const controlling = () => performance.now() < controlsUntil;
 let wiggle = 0;
 async function wakeControls() {
@@ -109,7 +123,7 @@ async function playPause() {
     () => { const h = mediaHandlers[was ? 'play' : 'pause']; if (!h) return false; h({ action: was ? 'play' : 'pause' }); return true; },
     () => { neutral(); sendKey(' '); },
     () => { if (was) m.play(); else m.pause(); },
-  ], () => m.paused !== was, 600);
+  ], () => m.paused !== was, 300);
 }
 async function seek(sign, big) {
   const m = media();
@@ -326,7 +340,7 @@ function spot(el) {
   let any = null;
   for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.25], [0.5, 0.75], [0.3, 0.3], [0.7, 0.3], [0.3, 0.6], [0.7, 0.6], [0.15, 0.5], [0.85, 0.5], [0.5, 0.1]]) {
     const x = r.left + w * fx, y = r.top + h * fy;
-    const hit = document.elementFromPoint(x, y);
+    const hit = elementAt(x, y);
     if (!hit || x < 0 || y < 0) continue;
     if (hit === el || el.contains(hit)) {
       any = any || { x, y };
@@ -339,7 +353,7 @@ function spot(el) {
 // The buttons that appear on a poster while it is hovered.
 function extrasOf(el) {
   const r = box(el);
-  return [...document.querySelectorAll('button,[role=button]')].filter((b) => {
+  return findAll(document, 'button,[role=button]').filter((b) => {
     if (b === el || !isShown(b)) return false;
     const k = box(b), m = mid(k);
     return area(k) > 40 && m.x > r.left - 2 && m.x < r.right + 2 && m.y > r.top - 2 && m.y < r.bottom + 2 && area(k) < area(r) * 0.5;
@@ -368,7 +382,7 @@ async function afterClick() {
   const mine = (clicks += 1);
   await sleep(60);
   if (mine !== clicks) return;
-  const a = document.activeElement;
+  const a = activeElement();
   if (isText(a)) { openKeyboard(); return; }
   // Something may have opened. If so, go there.
   for (const wait of [120, 250, 450]) {
@@ -376,7 +390,7 @@ async function afterClick() {
     if (mine !== clicks) return;
     const { layer } = items();
     if (layer && (!focus || !layer.contains(focus.el))) { setFocus(null); startFocus(); return; }
-    if (isText(document.activeElement)) { openKeyboard(); return; }
+    if (isText(activeElement())) { openKeyboard(); return; }
   }
   if (!alive(focus)) recover();
 }
@@ -384,19 +398,19 @@ function openSelect(el) {
   const options = [...el.options].filter((o) => !o.disabled);
   ui.list.show(options.map((o) => o.textContent), options.findIndex((o) => o.selected), (i) => {
     // The original setter, so frameworks that watch the property notice.
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, options[i].value);
+    Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLSelectElement.prototype, 'value').set.call(el, options[i].value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
 let sliding = null;
 
-const field = () => (isText(document.activeElement) ? document.activeElement : null);
+const field = () => (isText(activeElement()) ? activeElement() : null);
 function typeText(s) {
   const f = field();
   if (!f) return;
   if (trusted) { post({ t: 'text', s }); return; }
-  document.execCommand('insertText', false, s);
+  f.ownerDocument.execCommand('insertText', false, s);
 }
 function openKeyboard() {
   const f = field();

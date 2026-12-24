@@ -148,6 +148,17 @@ test('controller engine', { concurrency: 5 }, async (t) => {
       await r.pad('b', { after: 3500 }); assert.equal(await r.page.evaluate(() => !!document.querySelector('video')), false);
       assert.match(r.page.url(), /mock.html/, 'still on the site');
     }),
+    it('a sign-in form in a frame', '#!/signin', {}, async (r, ev) => {
+      const inside = (f) => r.page.evaluate(f);
+      await seq(r, 'down down'); await r.pad('a', { after: 700 }); assert.deepEqual(await ev(), ['email']);
+      assert.ok(r.log.some((m) => m.k === 'click'), 'with real clicks');
+      await r.pad('down'); await r.pad('a', { after: 600 }); assert.equal((await r.sheet()).keys, true);
+      await seq(r, 'a right a');
+      assert.equal(await inside(() => window.frame.contentDocument.querySelector('#mail').value), 'qw');
+      assert.equal(await inside(() => window.__ui.querySelector('.echo').textContent), 'qw');
+      await r.pad('b', { after: 700 });
+      await r.cmd({ c: 'text', s: 'x' }); assert.equal(r.log.filter((m) => m.t === 'text').length, 2);
+    }),
     it('back never leaves the site', '#!/', {}, async (r) => {
       await seq(r, 'b b b'); assert.match(r.page.url(), /mock.html/);
     }),
