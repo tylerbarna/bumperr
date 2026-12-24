@@ -25,15 +25,13 @@ This is a first version. On a ROG Ally, the installer, navigation, playback, sig
 
 ## Install
 
-1. Download `Bumperr-Setup.exe` from this project's **Releases** page, or [build it yourself](CONTRIBUTING.md#build-the-installer).
-2. Open it on the handheld. It needs no administrator rights. Windows may warn you that the publisher is unknown, because the app isn't signed: choose **More info**, then **Run anyway**.
-3. Open **Bumperr** from the Start menu.
-4. In Plex, choose **Sign In**, then **Continue with Email**. Google and Apple open a separate window that needs the touchscreen, and Google often refuses to work inside other apps. If you normally use one of those, choose **Forgot?** on the email page to set a password for the same account.
-5. If Plex asks for a user every time, turn on **Automatically Sign In** in Plex under **Settings › General**.
+1. On the handheld, download **[Bumperr-Setup.exe](https://github.com/tylerbarna/bumperr/releases/latest/download/Bumperr-Setup.exe)** and open it. It needs no administrator rights.
+2. Windows may warn you that the publisher is unknown, because the app isn't signed: choose **More info**, then **Run anyway**.
+3. Open **Bumperr** from the Start menu and sign in to Plex with **Continue with Email**.
 
 **On a ROG Ally:** set **Control Mode** to **Gamepad** in Armoury Crate's Command Center. In Desktop mode the controls act as a mouse and keyboard instead.
 
-To update, run the newer setup file. To remove the app, use Windows' **Installed apps**.
+**[The full guide](docs/GUIDE.md)** covers every step: setting up controllers, signing in, moving around Plex, watching, the phone remote, updating and removing.
 
 ## Buttons
 
@@ -70,6 +68,7 @@ It works only on your home network and only for phones you added. [How that is p
 
 ## More
 
+- [Install and use Bumperr: the full guide](docs/GUIDE.md)
 - [If something doesn't work](docs/TROUBLESHOOTING.md)
 - [How it works inside](docs/HOW_IT_WORKS.md)
 - [Security and privacy](SECURITY.md)
