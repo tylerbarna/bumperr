@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
-    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket},
+    net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
@@ -39,9 +39,31 @@ struct Shared {
     state: Mutex<(u64, String)>,
     stop: AtomicBool,
     open: AtomicUsize,
-    online: Mutex<Vec<String>>,
+    online: Mutex<Vec<Arc<Line>>>,
     name: String,
     send: Box<dyn Fn(Event) + Send + Sync>,
+}
+
+/// A connected phone.
+struct Line {
+    id: String,
+    session: Mutex<Session>,
+    out: TcpStream,
+}
+
+impl Line {
+    /// Tells the phone that the app or the remote is being closed. The thread
+    /// that closes it does this itself: the program may end before the phone's
+    /// own thread gets to it. So nothing here may take long.
+    fn goodbye(&self) {
+        let Ok(mut session) = self.session.try_lock() else { return };
+        let sealed = session.seal(b"{\"bye\":1}");
+        let mut frame = vec![0x82, sealed.len() as u8]; // One short binary WebSocket message.
+        frame.extend(sealed);
+        let _ = self.out.set_write_timeout(Some(Duration::from_millis(50)));
+        let _ = (&self.out).write_all(&frame);
+        let _ = self.out.shutdown(Shutdown::Write);
+    }
 }
 
 pub struct Remote {
@@ -110,7 +132,7 @@ impl Remote {
         self.shared.devices.lock().unwrap().retain(|d| d.id != id);
     }
     pub fn online(&self) -> Vec<String> {
-        self.shared.online.lock().unwrap().clone()
+        self.shared.online.lock().unwrap().iter().map(|l| l.id.clone()).collect()
     }
     pub fn set_state(&self, json: String) {
         let mut s = self.shared.state.lock().unwrap();
@@ -122,6 +144,7 @@ impl Remote {
 
 impl Drop for Remote {
     fn drop(&mut self) {
+        self.shared.online.lock().unwrap().iter().for_each(|l| l.goodbye());
         self.shared.stop.store(true, Ordering::SeqCst);
         // Wakes the thread that waits for connections, so it notices.
         let _ =
@@ -154,10 +177,22 @@ fn good_host(host: &str, port: u16) -> bool {
         Some((n, p)) if p.parse() == Ok(port) => n,
         _ => return false,
     };
-    name.parse::<Ipv4Addr>().is_ok_and(|ip| is_home(ip.into()))
-        || name
-            .strip_suffix(".local")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+    name.parse::<Ipv4Addr>().is_ok_and(|ip| is_home(ip.into())) || name.strip_suffix(".local").is_some_and(is_label)
+}
+
+/// One part of a network name, such as a computer's name.
+fn is_label(n: &str) -> bool {
+    (1..=63).contains(&n.len())
+        && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && !n.starts_with('-')
+        && !n.ends_with('-')
+}
+
+/// Where a connected phone can find the handheld later: the number it reached
+/// it at, and the name, which stays the same if the router changes the number.
+fn addresses(number: Option<IpAddr>, name: &str) -> Vec<String> {
+    let name = is_label(name).then(|| format!("{}.local", name.to_ascii_lowercase()));
+    number.map(|ip| ip.to_string()).into_iter().chain(name).collect()
 }
 
 fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
@@ -221,9 +256,9 @@ fn serve(shared: &Shared, mut s: TcpStream) -> std::io::Result<()> {
             Err(_) => return reply(&mut s, "400 Bad Request", "text/plain", b""),
         }
     };
-    let Some(host) = host.filter(|h| good_host(h, port)) else {
+    if !host.is_some_and(|h| good_host(&h, port)) {
         return reply(&mut s, "403 Forbidden", "text/plain", b"");
-    };
+    }
     if path != "/ws" {
         return match asset(path.split('?').next().unwrap_or("")) {
             Some((kind, body)) => reply(&mut s, "200 OK", kind, body),
@@ -231,7 +266,9 @@ fn serve(shared: &Shared, mut s: TcpStream) -> std::io::Result<()> {
         };
     }
     // Only our own page may open the connection, not another site in the phone.
-    let (Some(key), true) = (ws_key, origin == Some(format!("http://{host}"))) else {
+    // The page may have been loaded from another address of the handheld.
+    let ours = origin.is_some_and(|o| o.strip_prefix("http://").is_some_and(|h| good_host(h, port)));
+    let (Some(key), true) = (ws_key, ours) else {
         return reply(&mut s, "403 Forbidden", "text/plain", b"");
     };
     {
@@ -273,8 +310,9 @@ fn talk(shared: &Shared, mut ws: WebSocket<TcpStream>) -> bool {
     }
     let hello = match ws.read() {
         Ok(Message::Text(t)) => serde_json::from_str::<Hello>(&t).ok(),
+        // It left without trying. That is no failed attempt.
+        Ok(Message::Close(_)) | Err(_) => return true,
         Ok(_) => None,
-        Err(_) => return true,
     };
     let refuse = |mut ws: WebSocket<TcpStream>| {
         let _ = ws.send(Message::text("{\"no\":1}"));
@@ -309,6 +347,7 @@ fn talk(shared: &Shared, mut ws: WebSocket<TcpStream>) -> bool {
     let Some(intro) = session.open(&sealed).and_then(|p| serde_json::from_slice::<Intro>(&p).ok()) else {
         return refuse(ws);
     };
+    let Ok(out) = ws.get_ref().try_clone() else { return true };
     let mut fresh = None;
     if is_new {
         // Use up the code. If two phones raced for it, the first one has it.
@@ -327,23 +366,25 @@ fn talk(shared: &Shared, mut ws: WebSocket<TcpStream>) -> bool {
         shared.devices.lock().unwrap().push(d.clone());
         (shared.send)(Event::Paired(d));
     }
-    shared.online.lock().unwrap().push(id.clone());
+    let line = Arc::new(Line { id, session: Mutex::new(session), out });
+    shared.online.lock().unwrap().push(line.clone());
     (shared.send)(Event::Connected);
-    run(shared, &mut ws, &mut session, &id, fresh);
-    let mut on = shared.online.lock().unwrap();
-    if let Some(i) = on.iter().position(|x| *x == id) {
-        on.swap_remove(i);
-    }
-    drop(on);
+    run(shared, &mut ws, &line, fresh);
+    shared.online.lock().unwrap().retain(|l| !Arc::ptr_eq(l, &line));
     (shared.send)(Event::Gone);
     let _ = ws.close(None);
     let _ = ws.flush();
     true
 }
 
-fn run(shared: &Shared, ws: &mut WebSocket<TcpStream>, session: &mut Session, id: &str, fresh: Option<String>) {
-    let hi = serde_json::json!({ "ok": 1, "name": shared.name, "secret": fresh }).to_string();
-    if ws.send(Message::binary(session.seal(hi.as_bytes()))).is_err() {
+fn run(shared: &Shared, ws: &mut WebSocket<TcpStream>, line: &Line, fresh: Option<String>) {
+    let tell = |ws: &mut WebSocket<TcpStream>, json: &str| {
+        let mut session = line.session.lock().unwrap();
+        ws.send(Message::binary(session.seal(json.as_bytes()))).is_ok()
+    };
+    let at = addresses(line.out.local_addr().ok().map(|a| a.ip()), &shared.name);
+    let hi = serde_json::json!({ "ok": 1, "name": shared.name, "secret": fresh, "at": at });
+    if !tell(ws, &hi.to_string()) {
         return;
     }
     if ws.get_ref().set_read_timeout(Some(Duration::from_millis(60))).is_err() {
@@ -356,7 +397,7 @@ fn run(shared: &Shared, ws: &mut WebSocket<TcpStream>, session: &mut Session, id
         if shared.stop.load(Ordering::SeqCst) || heard.elapsed() > Duration::from_secs(40) {
             return;
         }
-        if !shared.devices.lock().unwrap().iter().any(|d| d.id == id) {
+        if !shared.devices.lock().unwrap().iter().any(|d| d.id == line.id) {
             return;
         }
         let news = {
@@ -369,21 +410,26 @@ fn run(shared: &Shared, ws: &mut WebSocket<TcpStream>, session: &mut Session, id
             }
         };
         if let Some(json) = news {
-            if ws.send(Message::binary(session.seal(json.as_bytes()))).is_err() {
+            if !tell(ws, &json) {
                 return;
             }
         }
         match ws.read() {
             Ok(Message::Binary(b)) => {
                 heard = Instant::now();
-                let Some(plain) = session.open(&b) else { return };
+                let Some(plain) = line.session.lock().unwrap().open(&b) else { return };
                 budget = (budget + filled.elapsed().as_secs_f64() * 90.0).min(120.0);
                 filled = Instant::now();
                 if budget < 1.0 {
                     continue;
                 }
                 budget -= 1.0;
-                if let Some(c) = Command::parse(&plain) {
+                // The phone wants to know if this connection still works.
+                if plain == br#"{"c":"alive"}"# {
+                    if !tell(ws, r#"{"alive":1}"#) {
+                        return;
+                    }
+                } else if let Some(c) = Command::parse(&plain) {
                     (shared.send)(Event::Command(c));
                 }
             }
@@ -410,10 +456,20 @@ mod tests {
             "8.8.8.8:48710",
             "x.local.evil.com:48710",
             ".local:48710",
+            "-x.local:48710",
+            "my.ally.local:48710",
             "",
             "192.168.1.20:80",
         ] {
             assert!(!good_host(bad, 48710), "{bad}");
+        }
+    }
+    #[test]
+    fn known_addresses() {
+        let ip = "192.168.1.20".parse().ok();
+        assert_eq!(addresses(ip, "MY-Ally"), ["192.168.1.20", "my-ally.local"]);
+        for bad in ["", "Sam's PC", "ally.lan", "-ally", "ally_1"] {
+            assert_eq!(addresses(ip, bad), ["192.168.1.20"], "{bad}");
         }
     }
     #[test]

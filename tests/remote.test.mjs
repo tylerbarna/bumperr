@@ -7,29 +7,43 @@ import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 
-test('phone remote', async (t) => {
-  const app = spawn(fileURLToPath(new URL(`../target/debug/bumperr${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url)), { env: { ...process.env, BUMPERR_REMOTE_ONLY: '1' } });
+const PROGRAM = fileURLToPath(new URL(`../target/debug/bumperr${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A handheld with this computer name.
+async function handheld(name) {
+  const app = spawn(PROGRAM, { env: { ...process.env, BUMPERR_REMOTE_ONLY: name } });
   const lines = [];
   createInterface({ input: app.stdout }).on('line', (l) => lines.push(l));
-  const wait = async (f, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const l = lines.find(f); if (l) return l; await new Promise((r) => setTimeout(r, 20)); } throw new Error(`nothing matched; got ${lines.slice(-5)}`); };
+  const wait = async (f, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const l = lines.find(f); if (l) return l; await pause(20); } throw new Error(`nothing matched; got ${lines.slice(-5)}`); };
   const port = (await wait((l) => l.startsWith('port'))).split(' ')[1];
-  const url = `http://127.0.0.1:${port}/`;
   const tell = (s) => app.stdin.write(`${s}\n`);
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
-  const phone = async (hash, size = { width: 390, height: 844 }) => {
-    const c = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile' });
-    const p = await c.newPage();
-    p.problems = [];
-    p.on('console', (m) => { if (m.type() === 'error') p.problems.push(m.text()); });
-    p.on('pageerror', (e) => p.problems.push(e.message));
-    await p.goto(url + hash);
-    return p;
-  };
-  const get = (o) => new Promise((r) => { http.get({ host: '127.0.0.1', port, ...o }, (res) => { res.resume(); r(res); }).on('error', () => r({ statusCode: 0 })); });
+  const pair = async () => { const n = lines.length; tell('pair'); return (await wait((l) => l.startsWith('secret') && lines.lastIndexOf(l) >= n)).split(' ')[1]; };
+  return { app, lines, wait, port, tell, pair, url: `http://127.0.0.1:${port}/` };
+}
+// In a test 127.0.0.1 is the handheld's number, and test-ally.local its name.
+const launch = () => chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', args: ['--host-resolver-rules=MAP test-ally.local 127.0.0.1'] });
+async function open(browser, address, { size = { width: 390, height: 844 }, before } = {}) {
+  const c = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile' });
+  const p = await c.newPage();
+  p.problems = [];
+  p.on('console', (m) => { if (m.type() === 'error') p.problems.push(m.text()); });
+  p.on('pageerror', (e) => p.problems.push(e.message));
+  if (before) await before(p);
+  await p.goto(address);
+  return p;
+}
+
+test('phone remote', async (t) => {
+  // Not a name a phone could look up, so this one has only its number.
+  const { app, lines, wait, port, tell, pair, url } = await handheld('Test PC');
+  const browser = await launch();
+  const phone = (hash) => open(browser, url + hash);
+  const get = (o) => new Promise((r) => { http.get({ host: '127.0.0.1', port, ...o }, (res) => { res.resume(); r(res); }).on('upgrade', (res, sock) => { sock.destroy(); r(res); }).on('error', () => r({ statusCode: 0 })); });
   let secret, page;
   try {
     await t.test('pairs once and gets its own key', async () => {
-      tell('pair'); secret = (await wait((l) => l.startsWith('secret'))).split(' ')[1];
+      secret = await pair();
       page = await phone(`#${secret}`);
       await page.waitForSelector('#dot.on');
       assert.match(await wait((l) => l.startsWith('paired')), /Android phone$/);
@@ -80,6 +94,12 @@ test('phone remote', async (t) => {
       await page.waitForSelector('#dot.off');
       await page.waitForFunction(() => /Not paired/.test(document.querySelector('#status').textContent));
     });
+    await t.test('trying in vain with a removed phone doesn\'t lock it out', async () => {
+      for (let i = 0; i < 12; i += 1) { await page.tap('.ok'); await pause(30); }
+      assert.match(await page.textContent('#status'), /Not paired/);
+      await page.goto(`${url}#${await pair()}`);
+      await page.waitForSelector('#dot.on');
+    });
     await t.test('turns strangers away', async () => {
       assert.equal((await get({ path: '/' })).statusCode, 200);
       assert.match((await get({ path: '/' })).headers['content-security-policy'], /default-src 'none'/);
@@ -87,12 +107,89 @@ test('phone remote', async (t) => {
       assert.equal((await get({ path: '/../Cargo.toml' })).statusCode, 404);
       assert.equal((await get({ path: '/', method: 'POST' })).statusCode, 405);
       const up = (origin) => get({ path: '/ws', headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', ...(origin && { origin }) } });
-      assert.equal((await up('http://evil.example')).statusCode, 403, 'another web page');
       assert.equal((await up()).statusCode, 403);
+      for (const bad of ['http://evil.example', `http://evil.example:${port}`, `http://test-ally.local.evil.example:${port}`, `http://8.8.8.8:${port}`, `https://127.0.0.1:${port}`, 'http://127.0.0.1', 'http://127.0.0.1:80', `http://test-ally.local:${port}/`, `http://a@test-ally.local:${port}`, 'null']) assert.equal((await up(bad)).statusCode, 403, bad);
+      for (const own of [`http://127.0.0.1:${port}`, `http://test-ally.local:${port}`, `http://192.168.1.20:${port}`]) assert.equal((await up(own)).statusCode, 101, own);
       // Guessing is stopped after a few tries.
       const guess = () => new Promise((r) => { const w = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { origin: `http://127.0.0.1:${port}` } }); w.onmessage = (e) => { if (/"n"/.test(e.data)) w.send('{"v":1,"id":"AAAAAAAAAAAA","n":"AAAAAAAAAAAAAAAAAAAAAA","m":"AAAA"}'); else r('no'); }; w.onerror = () => r('blocked'); });
       const got = []; for (let i = 0; i < 12; i += 1) got.push(await guess());
       assert.equal(got[0], 'no'); assert.equal(got.at(-1), 'blocked');
     });
   } finally { await browser.close(); app.stdin.end(); app.kill(); }
+});
+
+test('finding the handheld again', async (t) => {
+  const ally = await handheld('Test-Ally'), other = await handheld('Test-Ally');
+  const browser = await launch();
+  const named = `http://test-ally.local:${ally.port}/`;
+  const on = (p) => p.waitForSelector('#dot.on');
+  // Lets a test send the page's connections elsewhere: moved[address] = port.
+  const wires = (p) => p.addInitScript(() => { window.moved = {}; const Real = WebSocket; window.WebSocket = class extends Real { constructor(u) { const h = new URL(u).hostname; super(h in window.moved ? `ws://127.0.0.1:${window.moved[h]}/ws` : u); } }; });
+  const homeScreen = async (p) => { await wires(p); await p.addInitScript(() => { navigator.standalone = true; }); };
+  const says = (p, what) => p.waitForFunction((w) => new RegExp(w).test(document.querySelector('#tip').textContent), what, { timeout: 20000 });
+  try {
+    await t.test('moves to the name in a normal tab, with its own key', async () => {
+      const code = await ally.pair(), p = await open(browser, `${ally.url}#${code}`);
+      await p.waitForURL(`${named}#*`); await on(p);
+      assert.notEqual(new URL(p.url()).hash, `#${code}`);
+      await pause(500); assert.ok(p.url().startsWith(named), 'stays there');
+      assert.deepEqual(p.problems, []);
+      await p.context().close();
+    });
+    await t.test('doesn\'t move under someone\'s finger', async () => {
+      const p = await open(browser, `${ally.url}#${await ally.pair()}`, { before: (q) => q.addInitScript(() => addEventListener('DOMContentLoaded', () => dispatchEvent(new Event('pointerdown')))) });
+      await on(p); await pause(3500); assert.ok(p.url().startsWith(ally.url));
+      await p.evaluate(() => dispatchEvent(new Event('pointerup')));
+      await p.waitForURL(`${named}#*`, { timeout: 8000 }); await on(p);
+      await p.context().close();
+    });
+    await t.test('doesn\'t move if the name is someone else, or an impostor', async () => {
+      const stays = async (before) => {
+        const p = await open(browser, `${ally.url}#${await ally.pair()}`, { before });
+        await on(p); await pause(800);
+        assert.ok(p.url().startsWith(ally.url)); await on(p); assert.match(await p.textContent('#tip'), /^Tip/);
+        await p.context().close();
+      };
+      await stays(async (p) => { await wires(p); await p.addInitScript((port) => { window.moved['test-ally.local'] = port; }, other.port); });
+      let asked = 0;
+      await stays((p) => p.routeWebSocket(/test-ally\.local/, (ws) => { ws.send('{"v":1,"n":"AAAAAAAAAAAAAAAAAAAAAA"}'); ws.onMessage(() => { asked += 1; ws.send('{"ok":1}'); ws.send(Buffer.alloc(80, 7)); }); }));
+      assert.equal(asked, 1);
+    });
+    let icon;
+    await t.test('from the home screen it stays, but finds the handheld at its other address', async () => {
+      icon = await open(browser, `${ally.url}#${await ally.pair()}`, { before: homeScreen });
+      await on(icon); await pause(800); assert.ok(icon.url().startsWith(ally.url));
+      // Another handheld got the old number. It doesn't know this phone.
+      await icon.evaluate((port) => { good = ''; window.moved['127.0.0.1'] = port; link.end(); }, other.port);
+      await icon.waitForFunction(() => link && link.ready);
+      assert.equal(await icon.evaluate(() => good), 'test-ally.local');
+      await icon.tap('.ok'); await ally.wait((l) => l === '{"c":"ok"}');
+      // And back, when the name stops working instead.
+      await icon.evaluate((port) => { window.moved = { 'test-ally.local': port }; link.end(); }, other.port);
+      await icon.waitForFunction(() => good === '127.0.0.1' && link && link.ready);
+      assert.ok(icon.url().startsWith(ally.url));
+    });
+    await t.test('says that it was closed, at once', async () => {
+      const begun = Date.now(), ended = new Promise((r) => { ally.app.on('exit', () => r(Date.now() - begun)); });
+      ally.app.stdin.end();
+      await says(icon, '^Bumperr was closed');
+      assert.ok(Date.now() - begun < 1000); assert.ok(await ended < 500, 'closing isn\'t held up');
+      await pause(1500); await says(icon, '^Bumperr was closed');
+      await icon.context().close();
+    });
+    await t.test('tells asleep, not open and offline apart', { skip: process.platform === 'win32' && 'needs signals' }, async () => {
+      const p = await open(browser, `${other.url}#${await other.pair()}`, { before: homeScreen });
+      await on(p);
+      other.app.kill('SIGSTOP');
+      await p.evaluate(() => check());
+      await says(p, '^No answer');
+      other.app.kill('SIGCONT');
+      await on(p);
+      other.app.kill('SIGKILL');
+      await says(p, 'probably on, but');
+      await p.context().setOffline(true);
+      await says(p, 'has no network');
+      assert.equal(await p.textContent('#status'), 'Phone is offline');
+    });
+  } finally { await browser.close(); for (const h of [ally, other]) h.app.kill('SIGKILL'); }
 });

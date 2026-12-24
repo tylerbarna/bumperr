@@ -19,8 +19,8 @@ mod system;
 
 fn main() {
     #[cfg(debug_assertions)]
-    if std::env::var_os("BUMPERR_REMOTE_ONLY").is_some() {
-        return remote_only();
+    if let Ok(name) = std::env::var("BUMPERR_REMOTE_ONLY") {
+        return remote_only(name);
     }
     // For the installer: which browser would be used, if any.
     #[cfg(not(windows))]
@@ -33,11 +33,11 @@ fn main() {
 }
 
 /// For tests/remote.test.mjs, in debug builds: just the phone remote, driven
-/// through standard input and output.
+/// through standard input and output. It stops when the input ends.
 #[cfg(debug_assertions)]
-fn remote_only() {
+fn remote_only(name: String) {
     use remote::{Event as RemoteEvent, Remote};
-    let r = Remote::start(0, vec![], "test".into(), |e| match e {
+    let r = Remote::start(0, vec![], name, |e| match e {
         RemoteEvent::Command(c) => println!("{}", serde_json::to_string(&c).unwrap()),
         RemoteEvent::Paired(d) => println!("paired {} {}", d.id, d.name),
         RemoteEvent::Connected => println!("connected"),

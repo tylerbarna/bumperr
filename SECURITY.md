@@ -29,15 +29,16 @@ Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\Bumperr\Profile`, as in
 
 It is off until you turn it on. While it is on, the app listens on port 48710.
 
-- **Only the home network:** requests from public internet addresses are ignored. Requests made through another website are refused.
+- **Only the home network:** requests from public internet addresses are ignored. Requests made through another website are refused: the page has to come from a home network number or a `.local` name, with the app's own port. Such a page still needs a paired phone's key.
 - **Pairing:** the code contains a random 256-bit key. It works once, for five minutes. The phone then gets a new key of its own, so a photo of a used code is worthless. You can remove each phone.
 - **Every message** is encrypted and checked with XSalsa20-Poly1305 (NaCl), with new keys for each connection. Messages can't be read, changed, repeated or reordered without the key. The phone page uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js).
 - **A fixed list of commands.** A phone can press buttons, move the pointer, seek, and type into a field that is already selected. Text never triggers shortcuts.
 - **Stored keys** are encrypted by Windows for your user account. On Linux they are in a file only your account can open.
 - After several failed attempts, a device has to wait a minute.
+- **Finding the handheld again:** over the protected connection, a phone learns the handheld's number and its `.local` name, and tries both when it can't connect. A page in a normal browser tab moves from the number to the name, but only after whoever answers there has proven that it knows this phone's key.
 
 ### Its limits
 
-- **The page itself comes over plain HTTP.** A home device can't get a certificate that phones trust, and phones block the usual workaround. Someone who can actively change traffic on your Wi-Fi while the phone loads the page could replace the page and get that phone's key. They could then control Plex in this app, and nothing else on the handheld. Use the remote only on a network you trust, and turn it off elsewhere.
+- **The page itself comes over plain HTTP.** A home device can't get a certificate that phones trust, and phones block the usual workaround. Someone who can actively change traffic on your Wi-Fi, or answer there in the handheld's name, while the phone loads the page could replace the page and get that phone's key. They could then control Plex in this app, and nothing else on the handheld. Use the remote only on a network you trust, and turn it off elsewhere.
 - **The phone's key is in the address of the page**, because an iPhone passes nothing else on to a home screen icon. Don't share that link or a screenshot of the address.
 - Anyone holding a paired, unlocked phone can use it, like any remote.

@@ -8,87 +8,161 @@ const text = new TextEncoder(), untext = new TextDecoder();
 // The key arrives after the # of the pairing link and stays there on purpose:
 // an iPhone gives a page on the home screen its own empty storage, and only the
 // address comes along.
-const store = { get: () => { try { return localStorage.getItem('pair'); } catch (e) { return null; } }, set: (v) => { try { localStorage.setItem('pair', v); } catch (e) { /* private mode */ } }, clear: () => { try { localStorage.removeItem('pair'); } catch (e) { /* same */ } } };
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
 const secret = () => {
-  const raw = /^#[\w-]{8,24}\.[\w-]{43}$/.test(location.hash) ? location.hash.slice(1) : store.get();
+  const raw = /^#[\w-]{8,24}\.[\w-]{43}$/.test(location.hash) ? location.hash.slice(1) : store.get('pair');
   if (!raw) return null;
   const [id, key] = raw.split('.');
   return { raw, id, key: b64.from(key) };
 };
 
-let ws = null, link = null, wait = 500, timer = 0, state = {}, refused = false;
 const nonce = (n) => { const u = new Uint8Array(24); new DataView(u.buffer).setUint32(0, n, true); return u; };
 const derive = (label, key, s, c) => { const l = text.encode(label), u = new Uint8Array(l.length + 64); u.set(l); u.set(key, l.length); u.set(s, l.length + 32); u.set(c, l.length + 48); return nacl.hash(u).slice(0, 32); };
-const seal = (o) => { const out = nacl.secretbox(text.encode(JSON.stringify(o)), nonce(link.sent), link.send); link.sent += 1; return out; };
 
 function status(kind, words) { $('dot').className = kind; $('status').textContent = words; }
 function tip(words) { $('tip').hidden = !words; $('tip').textContent = words || ''; }
+
+// One try at one address of the handheld. `ready` is called once both sides have
+// proven that they know this phone's key. `over` is called once, with the reason
+// if there is a clear one: 'no' (this phone isn't known there) or 'bye'.
+function dial(host, pair, { ready, news, over }) {
+  const sock = new WebSocket(`ws://${host}:${location.port}/ws`);
+  const l = { ready: false };
+  let keys = null, sent = 0, got = 0, why = '', timer = 0;
+  const seal = (o) => { const out = nacl.secretbox(text.encode(JSON.stringify(o)), nonce(sent), keys.send); sent += 1; return out; };
+  // Not left to the socket: closing one that nobody answers can take minutes.
+  l.end = () => { clearTimeout(timer); if (!over) return; const f = over; over = null; l.ready = false; sock.onmessage = null; sock.close(); f(why); };
+  l.send = (o) => { if (sock.readyState !== 1) { l.end(); return false; } sock.send(seal(o)); return true; };
+  l.check = () => { l.send({ c: 'alive' }); clearTimeout(timer); timer = setTimeout(l.end, 3000); };
+  timer = setTimeout(l.end, 4000);
+  sock.binaryType = 'arraybuffer';
+  sock.onclose = l.end;
+  sock.onmessage = (e) => {
+    if (typeof e.data === 'string') {
+      const m = JSON.parse(e.data);
+      if (m.no && !l.ready) { why = 'no'; l.end(); return; }
+      if (keys || m.v !== 1) return;
+      const s = b64.from(m.n), c = nacl.randomBytes(16);
+      keys = { send: derive('bumperr1 c2s', pair.key, s, c), read: derive('bumperr1 s2c', pair.key, s, c) };
+      const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad|Macintosh/.test(navigator.userAgent) ? 'iPad or Mac' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Browser';
+      sock.send(JSON.stringify({ v: 1, id: pair.id, n: b64.to(c), m: b64.to(seal({ name })) }));
+      return;
+    }
+    const plain = keys && nacl.secretbox.open(new Uint8Array(e.data), nonce(got), keys.read);
+    if (!plain) { l.end(); return; }
+    got += 1;
+    clearTimeout(timer);
+    const m = JSON.parse(untext.decode(plain));
+    if (m.ok) { l.ready = true; ready(m); } else if (m.bye) { why = 'bye'; l.end(); } else if (!m.alive) news(m);
+  };
+  return l;
+}
+
+// Where the handheld can be found, as it said itself when they last spoke.
+let known = {};
+try { known = JSON.parse(store.get('at')) || {}; } catch (e) { /* never spoke */ }
+const isNumber = (host) => /^[\d.]+$/.test(host);
+const saved = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+let link = null, good = '', wait = 500, timer = 0, state = {};
+let closed = false, refusals = 0, removed = {};
+
+// Says what is wrong, as far as a phone can tell.
+function trouble(no) {
+  const offline = !navigator.onLine;
+  status('off', no ? 'Not paired any more' : offline ? 'Phone is offline' : 'Not connected');
+  tip(no ? 'This phone was removed, or the code was used or too old. Add it again from the menu on the handheld.'
+    : offline ? 'This phone has no network. Connect it to the same Wi-Fi as the handheld.'
+      : closed ? 'Bumperr was closed, or its phone remote was turned off. This page connects again when it’s back.'
+        : refusals > 1 ? 'The handheld is probably on, but Bumperr isn’t open or its phone remote is off.'
+          : refusals < 0 ? 'No answer. The handheld is probably asleep or on another network. If it’s on, check that Bumperr is open.'
+            : 'Is Bumperr open, and is the phone on the same Wi-Fi?');
+}
 
 function connect() {
   clearTimeout(timer);
   const pair = secret();
   if (!pair) { status('off', 'Not paired'); tip('On the handheld, open Menu › Phone remote › Add a phone, and scan the code.'); return; }
-  if (ws && ws.readyState < 2) return;
-  link = null;
-  status('', 'Connecting…');
-  const sock = ws = new WebSocket(`ws://${location.host}/ws`);
-  sock.binaryType = 'arraybuffer';
-  const giveUp = setTimeout(() => sock.close(), 5000);
-  sock.onmessage = (e) => {
-    if (sock !== ws) return;
-    if (typeof e.data === 'string') {
-      const m = JSON.parse(e.data);
-      if (m.no) { refused = true; return; }
-      if (link || m.v !== 1) return;
-      const s = b64.from(m.n), c = nacl.randomBytes(16);
-      link = { send: derive('bumperr1 c2s', pair.key, s, c), read: derive('bumperr1 s2c', pair.key, s, c), sent: 0, got: 0, ready: false };
-      const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad|Macintosh/.test(navigator.userAgent) ? 'iPad or Mac' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Browser';
-      const hello = { v: 1, id: pair.id, n: b64.to(c), m: b64.to(seal({ name })) };
-      sock.send(JSON.stringify(hello));
-      return;
-    }
-    if (!link) return;
-    const plain = nacl.secretbox.open(new Uint8Array(e.data), nonce(link.got), link.read);
-    if (!plain) { sock.close(); return; }
-    link.got += 1;
-    const m = JSON.parse(untext.decode(plain));
-    if (m.ok) {
-      clearTimeout(giveUp);
-      link.ready = true; wait = 500; refused = false;
-      // After pairing we get our own key; the one from the code has expired.
-      const raw = m.secret || pair.raw;
-      store.set(raw);
-      if (location.hash.slice(1) !== raw) history.replaceState(null, '', `#${raw}`);
-      status('on', m.name ? `Connected to ${m.name}` : 'Connected');
-      const saved = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-      tip(saved ? '' : /iPhone|iPad/.test(navigator.userAgent) ? 'Tip: Share › Add to Home Screen keeps this remote one tap away.' : /Android/.test(navigator.userAgent) ? 'Tip: browser menu › Add to Home screen keeps this remote one tap away.' : '');
-    } else show(m);
+  if (link) return;
+  // Don't keep asking: after several refusals the handheld makes a phone wait, even with a new code.
+  if (removed.raw === pair.raw && Date.now() - removed.at < 65000) { trouble(true); return; }
+  const hosts = [...new Set([good || location.hostname, location.hostname, ...(known.id === pair.id ? known.at : [])])];
+  let no = false, fast = 0, slow = 0;
+  const next = () => {
+    const host = hosts.shift(), begun = performance.now();
+    let was = false;
+    const l = link = dial(host, pair, {
+      ready: (m) => {
+        was = true; wait = 500; closed = false; refusals = 0; good = host;
+        // After pairing we get our own key; the one from the code has expired.
+        const raw = m.secret || pair.raw;
+        store.set('pair', raw);
+        if (location.hash.slice(1) !== raw) history.replaceState(null, '', `#${raw}`);
+        known = { id: raw.split('.')[0], at: m.at || [] };
+        store.set('at', JSON.stringify(known));
+        status('on', m.name ? `Connected to ${m.name}` : 'Connected');
+        tip(saved ? '' : /iPhone|iPad/.test(navigator.userAgent) ? 'Tip: Share › Add to Home Screen keeps this remote one tap away.' : /Android/.test(navigator.userAgent) ? 'Tip: browser menu › Add to Home screen keeps this remote one tap away.' : '');
+        settle();
+      },
+      news: show,
+      over: (why) => {
+        if (link !== l) return;
+        link = null;
+        if (why === 'bye') closed = true;
+        if (why === 'no') no = true;
+        // How a name fails says nothing: the phone may just not find names.
+        else if (!was && isNumber(host)) { if (performance.now() - begun < 700) fast += 1; else slow += 1; }
+        // Another handheld may have the old number by now. So a no is final only
+        // from the one we spoke to, or if nobody else knows this phone either.
+        const more = !was && hosts.length && !(no && host === good);
+        if (more && !document.hidden) { next(); return; }
+        if (no && !more) { removed = { raw: pair.raw, at: Date.now() }; good = ''; trouble(true); return; }
+        // A phone may also give up fast on a device that was silent before, so one slow try outweighs them.
+        if (navigator.onLine) { if (slow) refusals = -Infinity; else if (fast) refusals += 1; }
+        trouble();
+        if (document.hidden) return;
+        timer = setTimeout(connect, wait);
+        wait = Math.min(8000, wait * 1.7);
+      },
+    });
   };
-  sock.onclose = () => {
-    clearTimeout(giveUp);
-    if (sock !== ws) return;
-    link = null;
-    if (refused) {
-      refused = false;
-      status('off', 'Not paired any more');
-      tip('This phone was removed, or the code was used or too old. Add it again from the menu on the handheld.');
-      return;
-    }
-    status('off', 'Not connected');
-    if (document.hidden) return;
-    tip('Is Bumperr open, and is the phone on the same Wi-Fi?');
-    timer = setTimeout(connect, wait);
-    wait = Math.min(8000, wait * 1.7);
-  };
+  next();
 }
+// Someone is waiting: now, not when the next try is due.
+function hurry() { wait = 500; if (!link) { status('', 'Connecting…'); connect(); } }
 function send(o) {
-  if (!link || !link.ready || !ws || ws.readyState !== 1) { if (!timer || !ws || ws.readyState > 1) { wait = 500; connect(); } return false; }
-  ws.send(seal(o));
-  return true;
+  if (link && link.ready) return link.send(o);
+  hurry();
+  return false;
 }
-setInterval(() => { if (link && link.ready && !document.hidden) send({ c: 'ping' }); }, 12000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { wait = 500; if (!ws || ws.readyState > 1) connect(); else send({ c: 'ping' }); } });
-addEventListener('hashchange', () => { if (ws) { const old = ws; ws = null; old.close(); } connect(); });
+const check = () => { if (link && link.ready) link.check(); else hurry(); };
+setInterval(() => { if (link && link.ready && !document.hidden) link.check(); }, 12000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+for (const n of ['online', 'offline']) addEventListener(n, check);
+addEventListener('hashchange', () => { const old = link; link = null; good = ''; if (old) old.end(); hurry(); });
+
+// A home screen icon keeps the address it was made at. So a page in a normal tab
+// moves from the number to the name, which stays the same, if the name works on
+// this phone. A page opened from the home screen never moves: an iPhone shows
+// other addresses in a window on top.
+let stay = saved || !isNumber(location.hostname), mover = 0, held = false, touched = -3000;
+for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'input']) addEventListener(n, () => { held = n === 'pointerdown'; touched = performance.now(); }, true);
+const busy = () => held || performance.now() - touched < 3000 || document.hidden || !$('touch').hidden || $('text').value || document.activeElement === $('text');
+function settle() {
+  clearTimeout(mover);
+  const pair = secret(), name = known.at.find((a) => a.endsWith('.local'));
+  if (stay || !name || !link || !link.ready) return;
+  if (busy()) { mover = setTimeout(settle, 3000); return; }
+  stay = true; // One try. Only an answer from the name itself changes this.
+  const probe = dial(name, pair, {
+    ready: () => {
+      probe.end();
+      if (!busy()) { location.replace(`http://${name}:${location.port}/#${pair.raw}`); return; }
+      stay = false;
+      mover = setTimeout(settle, 3000);
+    },
+    news: () => {}, over: () => {},
+  });
+}
 
 const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 let seeking = false;
