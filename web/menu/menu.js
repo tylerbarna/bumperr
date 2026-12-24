@@ -16,12 +16,33 @@ const CUSTOM = { x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: '
 const DOES = { x: 'Play', y: 'Options, subtitles', lb: 'Previous tab', rb: 'Next tab', lt: 'Page up, rewind', rt: 'Page down, forward', view: 'Search', l3: 'Home', r3: 'Mouse pointer',
   playpause: 'Pause and play', stop: 'Leave the player', mute: 'Mute', volup: 'Volume up', voldown: 'Volume down', none: 'Nothing' };
 
+// Asked only when "Check for updates" is chosen in the menu.
+const LATEST = 'https://api.github.com/repos/tylerbarna/bumperr/releases/latest';
+const numbers = (v) => (/^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) || []).slice(1).map(Number);
+let update = '';
+async function check() {
+  if (update === 'busy') return;
+  update = 'busy';
+  try {
+    const r = await fetch(LATEST, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
+    const next = numbers((await r.json()).tag_name), now = numbers(state.version);
+    const i = next.findIndex((n, k) => n !== now[k]);
+    update = !next.length || !now.length ? 'failed' : i < 0 || next[i] < now[i] ? 'same' : next.join('.');
+  } catch { update = 'failed'; }
+  if (screen === 'updates') draw();
+}
+const report = { label: 'Problem report', small: 'Tell us what doesn’t work', run: () => {
+  const engine = /Edg\/[\d.]+/.exec(navigator.userAgent) || /Chrome\/[\d.]+/.exec(navigator.userAgent);
+  post({ t: 'report', engine: engine ? engine[0] : '', pads: [...navigator.getGamepads()].filter(Boolean).map((p) => p.id) });
+  go('report')();
+} };
+
 const SCREENS = {
   main: () => ({
     title: state.offline ? 'Can’t reach Plex' : 'Menu',
     note: state.offline ? 'Check the Wi-Fi connection, then try again.' : '',
     items: state.offline
-      ? [{ label: 'Try again', run: send('reload') }, { label: 'Close the app', run: send('quit') }]
+      ? [{ label: 'Try again', run: send('reload') }, report, { label: 'Close the app', run: send('quit') }]
       : [
         { label: 'Back to Plex', run: send('close') },
         { label: 'Home', run: send('home') },
@@ -36,6 +57,8 @@ const SCREENS = {
         { label: 'Change buttons', small: 'Choose what X, Y and others do', run: go('custom') },
         { label: 'Vibration', small: 'A light tap at the end of a list', value: onOff(state.vibrate), run: () => { if (!state.vibrate) pads.buzz(); post({ t: 'vibrate', on: !state.vibrate }); } },
         { label: 'Reload Plex', run: send('reload') },
+        { label: 'Check for updates', run: () => { check(); go('updates')(); } },
+        report,
         { label: 'Close the app', danger: true, run: send('quit') },
       ],
   }),
@@ -66,6 +89,21 @@ const SCREENS = {
       return { label: CUSTOM[from], small: now === from ? '' : 'Changed', value: DOES[now], left: turn(-1), right: turn(1), run: turn(1) };
     }),
     { label: 'Back to normal', run: send('resetbuttons') }, { label: 'Done', run: () => back() }] }),
+  updates: () => ({ title: 'Updates',
+    note: update === 'busy' ? 'Asking GitHub…' : update === 'same' ? `You have the newest version, ${state.version}.`
+      : update === 'failed' ? 'Couldn’t check. Make sure you’re online, or try again later.' : `Version ${update} is available. You have ${state.version}.`,
+    items: [
+      ...(update === 'failed' ? [{ label: 'Try again', run: () => { check(); draw(); } }] : []),
+      ...(/\d/.test(update) ? [{ label: 'Open the download page', small: 'In your normal browser', run: send('releases') }] : []),
+      { label: 'Back', run: () => back() }] }),
+  report: () => {
+    const r = state.report, done = { label: 'Back', run: () => back() };
+    if (!r) return { title: 'Problem report', items: [done] };
+    return { title: 'Problem report', qr: r.qr, big: true,
+      note: 'Nothing has been sent. Scan this with your phone to open a form on GitHub with the text below filled in. Add what happened and send it there. Reports are public.',
+      items: [{ label: 'Open the form here', small: 'In your normal browser', run: send('openreport') }, done],
+      below: [['Device and controller\n', r.device], ['Version\n', r.version], ['What happened?\n', r.what]] };
+  },
   buttons: () => ({ title: 'Buttons', note: Object.keys(state.buttons).length ? 'You changed some of these under Change buttons.' : '', keys: [
     ['h', 'Everywhere'], ['D-pad, left stick', 'Move'], ['A', 'Choose'], ['B', 'Back. Hold for Home'], ['X', 'Play the selected item'], ['Y', 'More options for it'],
     ['LB  RB', 'Previous or next tab'], ['LT  RT', 'Page up or down'], ['Right stick', 'Scroll. Press for a mouse pointer'], ['View', 'Search'], ['Menu', 'This menu'],
@@ -74,8 +112,8 @@ const SCREENS = {
     ['h', 'On-screen keyboard'], ['X', 'Delete'], ['Y', 'Space'], ['Menu', 'Enter'], ['LB  RB', 'Capitals, symbols']],
     items: [{ label: 'Back', run: () => back() }] }),
 };
-let ask = null, items = [];
-const PARENT = { remote: 'main', buttons: 'main', custom: 'main', pair: 'remote', forget: 'remote' };
+let ask = null, items = [], below = null;
+const PARENT = { remote: 'main', buttons: 'main', custom: 'main', pair: 'remote', forget: 'remote', updates: 'main', report: 'main' };
 
 function back() {
   if (!PARENT[screen]) { post({ t: 'close' }); return; }
@@ -87,15 +125,16 @@ const make = (tag, cls, text) => { const e = document.createElement(tag); if (cl
 function draw() {
   if (!state) return;
   const s = SCREENS[screen]();
-  items = s.items;
+  items = s.items; below = s.below;
   at = Math.min(at, items.length - 1);
   $('title').textContent = s.title;
   $('note').textContent = s.note || '';
   $('version').textContent = `Unofficial · ${state.version}`;
   const list = $('list');
   list.textContent = '';
+  if (below) list.scrollTop = 0;
   if (s.qr) {
-    const box = make('div', 'qr');
+    const box = make('div', s.big ? 'qr big' : 'qr');
     box.append(document.importNode(new DOMParser().parseFromString(s.qr, 'image/svg+xml').documentElement, true));
     list.append(box);
   }
@@ -114,16 +153,28 @@ function draw() {
     b.onclick = () => { at = i; draw(); it.run(); };
     list.append(b);
   });
+  if (below) {
+    const all = make('div', 'below');
+    for (const [b, t] of below) { const p = make('div', 'text'); p.append(make('b', '', b), t); all.append(p); }
+    list.append(all);
+  }
   show();
 }
 function show() {
   document.querySelectorAll('.item').forEach((e, i) => { e.classList.toggle('on', i === at); if (i === at) e.scrollIntoView({ block: 'nearest' }); });
-  if (at === 0) $('list').scrollTop = 0;
+  if (at === 0 && !below) $('list').scrollTop = 0;
+}
+// With text below the items, up and down go through the items first and then scroll.
+function scrolls(name) {
+  if (screen === 'buttons') return name === 'up' || name === 'down';
+  if (!below) return false;
+  return name === 'down' ? at === items.length - 1
+    : name === 'up' && (at === 0 || document.querySelector('.item.on').getBoundingClientRect().top < $('list').getBoundingClientRect().top);
 }
 function press(name) {
   if (!state) return;
   const it = items[at];
-  if (screen === 'buttons' && (name === 'up' || name === 'down')) $('list').scrollBy({ top: name === 'up' ? -160 : 160, behavior: 'smooth' });
+  if (scrolls(name)) $('list').scrollBy({ top: name === 'up' ? -160 : 160, behavior: 'smooth' });
   else if (name === 'up') { at = (at + items.length - 1) % items.length; show(); }
   else if (name === 'down') { at = (at + 1) % items.length; show(); }
   else if (name === 'left' && it.left) it.left();
@@ -132,6 +183,18 @@ function press(name) {
   else if (name === 'b') back();
   else if (name === 'menu') post({ t: 'close' });
 }
+
+// Browsers report a full battery on the charger where there is none.
+let battery = null, real = false;
+function clock() {
+  real = real || (!!battery && (battery.level < 1 || !battery.charging));
+  const power = real ? `${Math.round(battery.level * 100)}%${battery.charging ? ' charging' : ''} · ` : '';
+  const text = power + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if ($('clock').textContent !== text) $('clock').textContent = text;
+}
+navigator.getBattery?.().then((b) => { battery = b; for (const e of ['levelchange', 'chargingchange']) b.addEventListener(e, clock); clock(); }, () => {});
+setInterval(clock, 2000);
+clock();
 
 window.menuState = (s) => { state = s; draw(); };
 window.menuCommand = (m) => { const n = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b' }[m.c]; if (n) press(n); };

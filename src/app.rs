@@ -11,6 +11,11 @@ use crate::{
 };
 use serde::Deserialize;
 
+mod report;
+use report::Report;
+
+const RELEASES: &str = "https://github.com/tylerbarna/bumperr/releases/latest";
+
 pub enum Ev {
     Page { from: String, body: String },
     Menu(String),
@@ -59,6 +64,9 @@ enum FromMenu {
     Byname { on: bool },
     Pair { on: bool },
     Forget { id: String },
+    Releases,
+    Report { engine: String, pads: Vec<String> },
+    OpenReport,
 }
 
 pub struct App<S> {
@@ -68,11 +76,23 @@ pub struct App<S> {
     remote_error: bool,
     pairing: Option<Device>,
     offline: bool,
+    /// The last few problems, for a report. Never saved.
+    problems: Vec<String>,
+    report: Option<Report>,
 }
 
 impl<S: Shell> App<S> {
     pub fn new(shell: S, settings: Settings) -> Self {
-        let mut app = Self { shell, settings, remote: None, remote_error: false, pairing: None, offline: false };
+        let mut app = Self {
+            shell,
+            settings,
+            remote: None,
+            remote_error: false,
+            pairing: None,
+            offline: false,
+            problems: vec![],
+            report: None,
+        };
         if app.settings.remote {
             app.start_remote();
         }
@@ -104,11 +124,16 @@ impl<S: Shell> App<S> {
             }
             Ev::LoadFailed => {
                 self.offline = true;
+                self.problem("Plex's page did not load");
                 self.open_menu();
                 self.refresh_menu();
             }
         }
         false
+    }
+
+    fn problem(&mut self, line: &str) {
+        report::remember(&mut self.problems, line.into());
     }
 
     /// `json` always comes from our own serialiser or is a constant.
@@ -136,6 +161,11 @@ impl<S: Shell> App<S> {
                         *t = t.chars().take(120).collect();
                     }
                     r.set_state(serde_json::to_string(&s).unwrap_or_default());
+                }
+            }
+            FromPage::Problem { s } => {
+                if let Some(line) = report::clean(&s) {
+                    self.problem(&line);
                 }
             }
             // Out of the way, so the real mouse pointer doesn't sit on the picture.
@@ -184,11 +214,19 @@ impl<S: Shell> App<S> {
         })
         .ok();
         self.remote_error = self.remote.is_none();
+        if self.remote_error {
+            self.problem("The phone remote could not start");
+        }
     }
 
     fn open_menu(&mut self) {
-        if !self.shell.menu_is_open() && self.shell.open_menu() {
+        if self.shell.menu_is_open() {
+            return;
+        }
+        if self.shell.open_menu() {
             self.tell_page(r#"{"c":"pause","on":true}"#);
+        } else {
+            self.problem("The menu could not open");
         }
     }
 
@@ -230,6 +268,22 @@ impl<S: Shell> App<S> {
                     FromMenu::Search => r#"{"c":"search","from":"menu"}"#,
                     _ => r#"{"c":"pointer","from":"menu"}"#,
                 });
+                return false;
+            }
+            FromMenu::Releases => {
+                system::open_outside(RELEASES);
+                return false;
+            }
+            FromMenu::OpenReport => {
+                if let Some(r) = &self.report {
+                    system::open_outside(&r.url);
+                }
+                return false;
+            }
+            // Both come from the menu's browser: its version and the controllers' names.
+            FromMenu::Report { engine, pads } => {
+                self.report = Some(Report::new(&engine, &pads, &self.settings, S::CAN_BE_A_WINDOW, &self.problems));
+                self.refresh_menu();
                 return false;
             }
             FromMenu::Zoom { to } => {
@@ -300,7 +354,7 @@ impl<S: Shell> App<S> {
             Some(serde_json::json!({ "host": host, "qr": qr.render::<qrcode::render::svg::Color>().min_dimensions(260, 260).build() }))
         });
         let state = serde_json::json!({
-            "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "offline": self.offline,
+            "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "offline": self.offline, "report": self.report,
             "remote": { "on": self.remote.is_some(), "failed": self.remote_error, "byname": s.remote_by_name, "network": address.is_some(), "pair": pair, "pairing": self.pairing.is_some(),
                 "phones": s.devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name, "online": online.contains(&d.id) })).collect::<Vec<_>>() },
         });

@@ -11,8 +11,11 @@ The app has no account, no tracking and no server of its own. It connects to:
 - Plex, and what Plex's web app connects to, such as your own server
 - the sign-in page of Google, Apple or Facebook, if you choose to use it
 - phones you added, on your home network
+- GitHub, only when you choose “Check for updates” in the menu. Like every website, it then sees your internet address and the browser's version, and nothing else about you
 
 The browser underneath also makes connections of its own, as it does in every other app that uses it. On Windows that is Microsoft's WebView2, on Linux it's Chrome or the browser you chose. Examples are checks for dangerous websites and updates of its parts. Those go to the browser's maker and follow its privacy terms, not this project's. What Plex collects is up to Plex.
+
+A problem report is only put together when you choose it, and the app never sends it. It contains the app's and browser's version, Windows or Linux, the names of connected controllers, a few settings and the last few things that didn't work. You see the exact text, and send it yourself on GitHub. The list of problems is kept in memory only, until the app closes.
 
 What you type with the on-screen keyboard or a phone, also a password, passes through the app on its way to the page. The app doesn't store it or write it to a log.
 
@@ -21,7 +24,7 @@ Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\Bumperr\Profile`, as in
 ## What Plex's page can and can't do
 
 - Only `plex.tv` and those sign-in pages load inside the app, only over HTTPS. Other links open in your normal browser.
-- The page can ask the app for four things: move or click the mouse inside the page, press one of 13 keys, type text, and open the app's menu. It also tells the app what is playing, which only paired phones get to see. It can't reach your files, start programs or change settings.
+- The page can ask the app for four things: move or click the mouse inside the page, press one of 13 keys, type text, and open the app's menu. It also tells the app what is playing, which only paired phones get to see, and which action didn't work, for a problem report. Anything that looks like an address or a key is dropped from that. It can't reach your files, start programs or change settings.
 - The app's menu, including the pairing code, runs in a separate web view that the page can't see.
 - Camera, microphone, location, notifications and downloads are refused.
 

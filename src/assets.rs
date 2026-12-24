@@ -20,4 +20,4 @@ pub fn menu(path: &str) -> Option<(&'static str, &'static [u8])> {
         _ => return None,
     })
 }
-pub const MENU_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+pub const MENU_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

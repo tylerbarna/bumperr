@@ -30,6 +30,10 @@ pub enum FromPage {
         hidden: bool,
     },
     State(State),
+    /// Something the page engine tried and that didn't work, for a problem report.
+    Problem {
+        s: String,
+    },
 }
 
 #[derive(Debug, Deserialize, PartialEq, Clone, Copy)]

@@ -3,9 +3,10 @@
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: #14161c; color: #f1f2f5; border-left: 1px solid var(--line);
   font: 17px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
-header { padding: 26px 28px 8px; }
+header { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 16px; padding: 26px 28px 8px; }
 h1 { margin: 0; font-size: 25px; font-weight: 600; }
-#note { margin: 6px 0 0; color: #b4b8c4; font-size: 15px; }
+#clock { margin: 0; color: #a4a9b6; font-size: 15px; white-space: nowrap; }
+#note { grid-column: 1 / -1; margin: 6px 0 0; color: #b4b8c4; font-size: 15px; }
 #note:empty { display: none; }
 main { flex: 1; overflow: auto; padding: 8px 16px; }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 9px 14px; margin: 3px 0; border: 2px solid transparent; border-radius: 12px;
@@ -16,8 +17,11 @@ main { flex: 1; overflow: auto; padding: 8px 16px; }
 .item.on { border-color: var(--amber); background: #262a35; }
 .item.danger .label { color: #ff9d92; }
 .text { padding: 8px 14px; color: #cfd2db; font-size: 15px; }
+.below .text { white-space: pre-line; }
 .text b { color: #fff; }
 .qr { display: block; width: 260px; height: 260px; margin: 12px auto; padding: 12px; background: #fff; border-radius: 14px; }
+/* A report makes a finer code than pairing does. */
+.qr.big { width: min(330px, 46vh); height: min(330px, 46vh); }
 .qr svg { display: block; width: 100%; height: 100%; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; padding: 8px 14px; font-size: 15px; }
 .keys b { color: var(--amber); font-weight: 600; white-space: nowrap; }

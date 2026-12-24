@@ -28,6 +28,8 @@ use std::{
 
 /// Never looked up: every request to it is answered by this program.
 const MENU: &str = "https://menu.bumperr.invalid";
+/// The only thing the menu may ask the internet, when "Check for updates" is chosen.
+const LATEST: &str = "https://api.github.com/repos/tylerbarna/bumperr/releases/latest";
 const NO_BROWSER: &str = "Bumperr needs Google Chrome. Install it from your software center (Discover on a Steam Deck), then open Bumperr again.";
 
 enum Msg {
@@ -392,6 +394,10 @@ impl Chrome {
         let id = &p["requestId"];
         let url = p["request"]["url"].as_str().unwrap_or_default();
         if self.menu.as_ref().is_some_and(|t| t.session == session) {
+            if url == LATEST && p["request"]["method"] == "GET" {
+                self.send(session, "Fetch.continueRequest", json!({ "requestId": id }));
+                return;
+            }
             let path = url.strip_prefix(MENU).unwrap_or("none");
             let (status, kind, body) = match assets::menu(path) {
                 Some((k, b)) => (200, k, b),
@@ -462,5 +468,14 @@ impl Shell for Chrome {
     }
     fn menu_script(&self, js: &str) {
         self.to(&self.menu, "Runtime.evaluate", json!({ "expression": js }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_menu_asks_for_the_address_that_is_let_through() {
+        let (_, js) = crate::assets::menu("/menu.js").unwrap();
+        assert!(String::from_utf8_lossy(js).contains(&format!("'{}'", super::LATEST)));
     }
 }
