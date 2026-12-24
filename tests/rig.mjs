@@ -12,6 +12,8 @@ export async function start(url, { channel = process.env.BROWSER_CHANNEL || 'chr
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   const log = [];
+  // SLOW=4 makes the page's own work take four times as long, as on a small machine.
+  if (process.env.SLOW) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW });
   await context.exposeBinding('__host', async (_s, text) => {
     const m = JSON.parse(text);
     if (m.t === 'state') { log.state = m; return; }

@@ -7,13 +7,22 @@ import { pageScript } from './build.mjs';
 
 const MOCK = new URL('./mock.html', import.meta.url).href;
 const id = async (r) => (await r.ring())?.id;
+// Plays the film, and waits until it really does: that takes a while on a small machine.
+const play = async (r, press = () => r.pad('a')) => {
+  await press();
+  await r.page.waitForFunction(() => { const v = document.querySelector('#player video'); return v && v.readyState > 2 && !v.paused && v.currentTime > 0.05; });
+  await r.page.waitForTimeout(300);
+};
 const seq = async (r, names) => { for (const n of names.split(' ')) await r.pad(n); };
 
 test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => {
   // ONLY='some words' runs just the tests with that in their name.
   const it = (name, hash, opts, fn) => t.test(name, { skip: !new RegExp(process.env.ONLY || '').test(name) }, async () => {
     const r = await start(`${MOCK}${opts.changed ? '?v=changed' : ''}${hash}`, opts);
-    try { await r.page.waitForTimeout(250); await fn(r, () => r.page.evaluate(() => window.events)); } finally { await r.browser.close(); }
+    try { await r.page.waitForTimeout(250); await fn(r, () => r.page.evaluate(() => window.events)); } catch (e) {
+      const seen = await r.page.evaluate(() => JSON.stringify({ events: window.events, videos: [...document.querySelectorAll('video')].map((v) => [v.paused, v.currentTime, v.readyState]) })).catch(() => '');
+      e.message += `\nThe page then: ${seen}\nThe app last sent: ${r.log.slice(-12).map((m) => JSON.stringify(m)).join(' ')}`; throw e;
+    } finally { await r.browser.close(); }
   });
 
   await Promise.all([
@@ -108,7 +117,7 @@ test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => 
     }),
     it('player: pause, seek, controls, subtitles, leave', '#!/item/x', {}, async (r, ev) => {
       const v = (k) => r.page.evaluate((p) => window.video[p], k);
-      await r.pad('down'); await r.pad('a', { after: 900 });
+      await r.pad('down'); await play(r);
       await r.pad('a'); assert.equal(await v('paused'), true);
       await r.pad('a'); assert.equal(await v('paused'), false);
       // Left and right only choose a place. A goes there.
@@ -137,7 +146,7 @@ test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => 
     it('shows Plex\'s own pictures while choosing a place', '#!/item/x', {}, async (r, ev) => {
       const shot = () => r.page.evaluate(() => decodeURIComponent(window.__ui.querySelector('.scrub.on .shot img')?.src || '').match(/>(\d+)</)?.[1] ?? null);
       await r.page.evaluate(() => { window.pictures = true; });
-      await r.pad('down'); await r.pad('a', { after: 900 }); await r.page.evaluate(() => { window.video.currentTime = 200; });
+      await r.pad('down'); await play(r); await r.page.evaluate(() => { window.video.currentTime = 200; });
       await r.pad('right', { hold: 900, after: 400 }); const first = +await shot(), to = await r.page.evaluate(() => window.__ui.querySelector('.scrub b').firstChild.textContent);
       const [m, s] = to.split(':').map(Number); assert.ok(Math.abs(first - (m * 60 + s)) <= 2, `picture of ${first} at ${to}`);
       await r.page.screenshot({ path: 'test-results/scrub-picture.png' });
@@ -156,7 +165,7 @@ test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => 
     }),
     it('Y opens the subtitles, LB and RB the other choices', '#!/item/x', {}, async (r, ev) => {
       const panel = () => r.page.evaluate(() => !!document.querySelector('#panel'));
-      await r.pad('down'); await r.pad('a', { after: 900 }); await r.page.evaluate(() => { window.likePlex = true; });
+      await r.pad('down'); await play(r); await r.page.evaluate(() => { window.likePlex = true; });
       await r.pad('y', { after: 1800 }); assert.equal(await id(r), 'subtitlesStream0');
       await seq(r, 'down a'); await r.page.waitForTimeout(1500);
       assert.equal((await ev()).at(-1), 'subtitlesStream English'); assert.equal(await panel(), false, 'closes the panel again'); assert.equal(await r.ring(), null);
@@ -169,7 +178,7 @@ test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => 
       await seq(r, 'down a'); await r.page.waitForTimeout(1200); assert.ok((await ev()).includes('subs English')); assert.equal(await panel(), false);
     }),
     it('redesign: Y shows the controls if the choices can’t be found', '#!/item/x', { changed: true }, async (r) => {
-      await r.pad('down'); await r.pad('a', { after: 900 }); await r.pad('y', { after: 2600 }); assert.ok(await r.ring());
+      await r.pad('down'); await play(r); await r.pad('y', { after: 2600 }); assert.ok(await r.ring());
     }),
     it('changed buttons and vibration', '#!/item/x', {}, async (r) => {
       const v = (k) => r.page.evaluate((p) => window.video[p], k);
@@ -177,7 +186,7 @@ test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => 
       await r.pad('down'); await seq(r, 'right right right right'); assert.equal(await r.page.evaluate(() => window.taps), 0, 'off until it is turned on');
       await r.cmd({ c: 'config', swapAB: false, vibrate: true, buttons: { x: 'mute', lb: 'none', rb: 'playpause' } });
       await r.pad('right'); assert.equal(await r.page.evaluate(() => window.taps), 1);
-      await seq(r, 'left left left left'); await r.page.evaluate(() => { document.querySelector('#mainplay').click(); }); await r.page.waitForTimeout(700);
+      await seq(r, 'left left left left'); await play(r, () => r.page.evaluate(() => { document.querySelector('#mainplay').click(); }));
       await r.pad('x'); assert.equal(await v('muted'), true); assert.equal(await v('paused'), false);
       await r.pad('rb'); assert.equal(await v('paused'), true); const at = await v('currentTime');
       await r.pad('lb'); assert.equal(await v('currentTime'), at);
