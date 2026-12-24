@@ -1,12 +1,13 @@
 use super::{
     command::Command,
     crypto::{decode, encode, random, Device, Session},
+    net,
 };
 use serde::Deserialize;
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
-    net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket},
+    net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
@@ -30,6 +31,8 @@ pub enum Event {
     Paired(Device),
     Connected,
     Gone,
+    /// A device has loaded the phone page, for the first time since the code was made.
+    Reached,
 }
 
 struct Shared {
@@ -40,6 +43,8 @@ struct Shared {
     stop: AtomicBool,
     open: AtomicUsize,
     online: Mutex<Vec<Arc<Line>>>,
+    reached: AtomicBool,
+    tailscale: AtomicBool,
     name: String,
     send: Box<dyn Fn(Event) + Send + Sync>,
 }
@@ -88,6 +93,8 @@ impl Remote {
             stop: AtomicBool::new(false),
             open: AtomicUsize::new(0),
             online: Mutex::default(),
+            reached: AtomicBool::new(false),
+            tailscale: AtomicBool::new(false),
             name,
             send: Box::new(send),
         });
@@ -121,8 +128,16 @@ impl Remote {
     /// Makes a new code for one phone. It works once, for five minutes.
     pub fn pair(&self) -> Device {
         let d = Device::new();
+        self.shared.reached.store(false, Ordering::SeqCst);
         *self.shared.pending.lock().unwrap() = Some((d.clone(), Instant::now()));
         d
+    }
+    pub fn reached(&self) -> bool {
+        self.shared.reached.load(Ordering::SeqCst)
+    }
+    /// Whether phones may connect through Tailscale. Ends their connections if not.
+    pub fn allow_tailscale(&self, on: bool) {
+        self.shared.tailscale.store(on, Ordering::SeqCst);
     }
     pub fn stop_pairing(&self) {
         *self.shared.pending.lock().unwrap() = None;
@@ -152,32 +167,15 @@ impl Drop for Remote {
     }
 }
 
-/// The handheld's address on the home network. Nothing is sent to find it.
-pub fn local_address() -> Option<Ipv4Addr> {
-    let s = UdpSocket::bind("0.0.0.0:0").ok()?;
-    s.connect("192.0.2.1:9").ok()?;
-    match s.local_addr().ok()?.ip() {
-        IpAddr::V4(ip) if is_home(ip.into()) => Some(ip),
-        _ => None,
-    }
-}
-
-/// Home networks only: never answer someone on the internet.
-fn is_home(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => v.is_private() || v.is_link_local() || v.is_loopback(),
-        IpAddr::V6(v) => v.is_loopback(),
-    }
-}
-
 /// The address the phone used has to be a number or a .local name. A web page
 /// elsewhere that points its own name at the handheld is turned away.
-fn good_host(host: &str, port: u16) -> bool {
+fn good_host(host: &str, port: u16, own: &[net::Adapter]) -> bool {
     let name = match host.rsplit_once(':') {
         Some((n, p)) if p.parse() == Ok(port) => n,
         _ => return false,
     };
-    name.parse::<Ipv4Addr>().is_ok_and(|ip| is_home(ip.into())) || name.strip_suffix(".local").is_some_and(is_label)
+    name.parse::<Ipv4Addr>().is_ok_and(|ip| net::is_private(ip.into()) || own.iter().any(|a| a.ip == ip))
+        || name.strip_suffix(".local").is_some_and(is_label)
 }
 
 /// One part of a network name, such as a computer's name.
@@ -189,10 +187,13 @@ fn is_label(n: &str) -> bool {
 }
 
 /// Where a connected phone can find the handheld later: the number it reached
-/// it at, and the name, which stays the same if the router changes the number.
-fn addresses(number: Option<IpAddr>, name: &str) -> Vec<String> {
+/// it at, the name, which stays the same if the router changes the number, and
+/// the number in the other network, with and without Tailscale.
+fn addresses(number: Option<IpAddr>, name: &str, own: &[net::Adapter], tailscale: bool) -> Vec<String> {
     let name = is_label(name).then(|| format!("{}.local", name.to_ascii_lowercase()));
-    number.map(|ip| ip.to_string()).into_iter().chain(name).collect()
+    let others = [net::nearby(own), net::tailscale(own).filter(|_| tailscale)];
+    let others = others.into_iter().flatten().filter(|a| Some(IpAddr::V4(a.ip)) != number).map(|a| a.ip.to_string());
+    number.map(|ip| ip.to_string()).into_iter().chain(name).chain(others).collect()
 }
 
 fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
@@ -215,8 +216,9 @@ fn reply(s: &mut TcpStream, status: &str, kind: &str, body: &[u8]) -> std::io::R
 }
 
 fn serve(shared: &Shared, mut s: TcpStream) -> std::io::Result<()> {
-    let peer = s.peer_addr()?.ip();
-    if !is_home(peer) {
+    let (peer, here, own) = (s.peer_addr()?.ip(), s.local_addr()?.ip(), net::adapters());
+    let tailscale = shared.tailscale.load(Ordering::SeqCst);
+    if !net::may_connect(peer, here, &own, tailscale) {
         return Ok(());
     }
     let port = s.local_addr()?.port();
@@ -256,10 +258,13 @@ fn serve(shared: &Shared, mut s: TcpStream) -> std::io::Result<()> {
             Err(_) => return reply(&mut s, "400 Bad Request", "text/plain", b""),
         }
     };
-    if !host.is_some_and(|h| good_host(&h, port)) {
+    if !host.is_some_and(|h| good_host(&h, port, &own)) {
         return reply(&mut s, "403 Forbidden", "text/plain", b"");
     }
     if path != "/ws" {
+        if !shared.reached.swap(true, Ordering::SeqCst) {
+            (shared.send)(Event::Reached);
+        }
         return match asset(path.split('?').next().unwrap_or("")) {
             Some((kind, body)) => reply(&mut s, "200 OK", kind, body),
             None => reply(&mut s, "404 Not Found", "text/plain", b"Not here"),
@@ -267,7 +272,7 @@ fn serve(shared: &Shared, mut s: TcpStream) -> std::io::Result<()> {
     }
     // Only our own page may open the connection, not another site in the phone.
     // The page may have been loaded from another address of the handheld.
-    let ours = origin.is_some_and(|o| o.strip_prefix("http://").is_some_and(|h| good_host(h, port)));
+    let ours = origin.is_some_and(|o| o.strip_prefix("http://").is_some_and(|h| good_host(h, port, &own)));
     let (Some(key), true) = (ws_key, ours) else {
         return reply(&mut s, "403 Forbidden", "text/plain", b"");
     };
@@ -382,7 +387,9 @@ fn run(shared: &Shared, ws: &mut WebSocket<TcpStream>, line: &Line, fresh: Optio
         let mut session = line.session.lock().unwrap();
         ws.send(Message::binary(session.seal(json.as_bytes()))).is_ok()
     };
-    let at = addresses(line.out.local_addr().ok().map(|a| a.ip()), &shared.name);
+    let (here, own) = (line.out.local_addr().ok().map(|a| a.ip()), net::adapters());
+    let through_tailscale = net::tailscale(&own).is_some_and(|a| Some(IpAddr::V4(a.ip)) == here);
+    let at = addresses(here, &shared.name, &own, shared.tailscale.load(Ordering::SeqCst));
     let hi = serde_json::json!({ "ok": 1, "name": shared.name, "secret": fresh, "at": at });
     if !tell(ws, &hi.to_string()) {
         return;
@@ -397,7 +404,8 @@ fn run(shared: &Shared, ws: &mut WebSocket<TcpStream>, line: &Line, fresh: Optio
         if shared.stop.load(Ordering::SeqCst) || heard.elapsed() > Duration::from_secs(40) {
             return;
         }
-        if !shared.devices.lock().unwrap().iter().any(|d| d.id == line.id) {
+        let gone = through_tailscale && !shared.tailscale.load(Ordering::SeqCst);
+        if gone || !shared.devices.lock().unwrap().iter().any(|d| d.id == line.id) {
             return;
         }
         let news = {
@@ -448,7 +456,7 @@ mod tests {
     #[test]
     fn hosts() {
         for ok in ["192.168.1.20:48710", "10.0.0.2:48710", "my-ally.local:48710"] {
-            assert!(good_host(ok, 48710), "{ok}");
+            assert!(good_host(ok, 48710, &[]), "{ok}");
         }
         for bad in [
             "evil.com:48710",
@@ -461,22 +469,15 @@ mod tests {
             "",
             "192.168.1.20:80",
         ] {
-            assert!(!good_host(bad, 48710), "{bad}");
+            assert!(!good_host(bad, 48710, &[]), "{bad}");
         }
     }
     #[test]
     fn known_addresses() {
         let ip = "192.168.1.20".parse().ok();
-        assert_eq!(addresses(ip, "MY-Ally"), ["192.168.1.20", "my-ally.local"]);
+        assert_eq!(addresses(ip, "MY-Ally", &[], true), ["192.168.1.20", "my-ally.local"]);
         for bad in ["", "Sam's PC", "ally.lan", "-ally", "ally_1"] {
-            assert_eq!(addresses(ip, bad), ["192.168.1.20"], "{bad}");
-        }
-    }
-    #[test]
-    fn home_only() {
-        assert!(is_home("192.168.0.4".parse().unwrap()));
-        for bad in ["8.8.8.8", "172.32.0.1", "100.64.0.1", "2001:db8::1"] {
-            assert!(!is_home(bad.parse().unwrap()), "{bad}");
+            assert_eq!(addresses(ip, bad, &[], true), ["192.168.1.20"], "{bad}");
         }
     }
 }

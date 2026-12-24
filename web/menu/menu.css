@@ -19,6 +19,7 @@ main { flex: 1; overflow: auto; padding: 8px 16px; }
 .text { padding: 8px 14px; color: #cfd2db; font-size: 15px; }
 .below .text { white-space: pre-line; }
 .text b { color: #fff; }
+.warn { margin: 6px 14px 0; border-left: 3px solid #ffd27a; color: #ffe3ab; }
 .qr { display: block; width: 260px; height: 260px; margin: 12px auto; padding: 12px; background: #fff; border-radius: 14px; }
 /* A report makes a finer code than pairing does. */
 .qr.big { width: min(330px, 46vh); height: min(330px, 46vh); }

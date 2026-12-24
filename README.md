@@ -1,6 +1,6 @@
 # Bumperr
 
-Use Plex on a gaming handheld with the controller, or with your phone as a remote. **Bumperr is an unofficial app for Plex**
+Use Plex on a gaming handheld with the controller, or with your phone as a remote. **Bumperr is an unofficial app for Plex.**
 
 Bumperr is a wrapper on top of Plex's existing web app, which adds: controller support, an on-screen keyboard and a phone remote. It was made for the ROG Ally and should work on any handheld or PC with Windows 10 or 11. There is also an [experimental version for Linux](docs/LINUX.md), meant for the Steam Deck and similar devices.
 
@@ -62,7 +62,7 @@ On the on-screen keyboard: X deletes, Y is space, Menu is enter, LB is capitals 
 
 Open **Menu › Phone remote**, turn it on, choose **Add a phone** and point the phone's camera at the code. [The guide](docs/PHONE_REMOTE.md) covers the home screen icon and what to do if it doesn't connect.
 
-It works only on your home network and only for phones you added. [How that is protected, and its limits](SECURITY.md).
+It works while both are on the same network, at home or elsewhere, and only for phones you added. [How that is protected, and its limits](SECURITY.md).
 
 ## Good to know
 

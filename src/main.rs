@@ -43,6 +43,7 @@ fn remote_only(name: String) {
         RemoteEvent::Paired(d) => println!("paired {} {}", d.id, d.name),
         RemoteEvent::Connected => println!("connected"),
         RemoteEvent::Gone => println!("gone"),
+        RemoteEvent::Reached => println!("reached"),
     })
     .unwrap();
     println!("port {}", r.port);
@@ -50,6 +51,7 @@ fn remote_only(name: String) {
         match line.split_once(' ').unwrap_or((&line, "")) {
             ("pair", _) => println!("secret {}", r.pair().secret()),
             ("forget", id) => r.forget(id),
+            ("tailscale", on) => r.allow_tailscale(on == "on"),
             ("state", json) => r.set_state(json.into()),
             _ => {}
         }

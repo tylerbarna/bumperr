@@ -150,7 +150,7 @@ This works with iPhone and Android, in the phone's browser. There's nothing to i
 4. Choose **Add a phone** and point the phone's camera at the code.
 5. On the phone, **Layout** switches between a simple, a standard and a full remote.
 
-The remote is off until you turn it on, and only phones you added can use it. Use it only on a home network you trust. [More about the phone remote](PHONE_REMOTE.md), including the home screen icon and what to do if it doesn't connect.
+The remote is off until you turn it on, and only phones you added can use it. It works on any Wi-Fi that both are connected to, not only at home, but use it only on networks you trust. [More about the phone remote](PHONE_REMOTE.md), including other networks, the home screen icon and what to do if it doesn't connect.
 
 ## Update or remove
 

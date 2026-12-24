@@ -56,22 +56,55 @@ enum FromMenu {
     Home,
     Search,
     Pointer,
-    Zoom { to: u32 },
-    Fullscreen { on: bool },
-    Swap { on: bool },
-    Button { from: String, to: String },
+    Zoom {
+        to: u32,
+    },
+    Fullscreen {
+        on: bool,
+    },
+    Swap {
+        on: bool,
+    },
+    Button {
+        from: String,
+        to: String,
+    },
     ResetButtons,
-    Vibrate { on: bool },
-    Remote { on: bool },
-    Byname { on: bool },
-    Pair { on: bool },
-    Forget { id: String },
+    Vibrate {
+        on: bool,
+    },
+    Remote {
+        on: bool,
+    },
+    Tailscale {
+        on: bool,
+    },
+    /// Which address is in the pairing code: number, name or tailscale.
+    Address {
+        to: String,
+    },
+    NetworkSettings,
+    Pair {
+        on: bool,
+    },
+    Forget {
+        id: String,
+    },
     Releases,
-    Report { engine: String, pads: Vec<String> },
+    Report {
+        engine: String,
+        pads: Vec<String>,
+    },
     OpenReport,
-    Checked { version: String },
-    Autocheck { on: bool },
-    Update { version: String },
+    Checked {
+        version: String,
+    },
+    Autocheck {
+        on: bool,
+    },
+    Update {
+        version: String,
+    },
 }
 
 pub struct App<S> {
@@ -225,7 +258,7 @@ impl<S: Shell> App<S> {
                 self.settings.save();
                 self.refresh_menu();
             }
-            RemoteEvent::Connected | RemoteEvent::Gone => self.refresh_menu(),
+            RemoteEvent::Connected | RemoteEvent::Gone | RemoteEvent::Reached => self.refresh_menu(),
         }
     }
 
@@ -235,9 +268,16 @@ impl<S: Shell> App<S> {
             send(Ev::Remote(e));
         })
         .ok();
+        self.allow_tailscale();
         self.remote_error = self.remote.is_none();
         if self.remote_error {
             self.problem("The phone remote could not start");
+        }
+    }
+
+    fn allow_tailscale(&self) {
+        if let Some(r) = &self.remote {
+            r.allow_tailscale(self.settings.remote_tailscale);
         }
     }
 
@@ -294,6 +334,10 @@ impl<S: Shell> App<S> {
             }
             FromMenu::Releases => {
                 system::open_outside(RELEASES);
+                return false;
+            }
+            FromMenu::NetworkSettings => {
+                system::open_network_settings();
                 return false;
             }
             FromMenu::OpenReport => {
@@ -360,7 +404,15 @@ impl<S: Shell> App<S> {
                     self.start_remote();
                 }
             }
-            FromMenu::Byname { on } => self.settings.remote_by_name = on,
+            FromMenu::Tailscale { on } => {
+                self.settings.remote_tailscale = on;
+                self.settings.code_for_tailscale = on;
+                self.allow_tailscale();
+            }
+            FromMenu::Address { to } => {
+                self.settings.remote_by_name = to == "name";
+                self.settings.code_for_tailscale = to == "tailscale";
+            }
             FromMenu::Pair { on } => {
                 self.stop_pairing();
                 if on {
@@ -385,10 +437,16 @@ impl<S: Shell> App<S> {
         }
         let (s, online) = (&self.settings, self.remote.as_ref().map(Remote::online).unwrap_or_default());
         let name = system::computer_name();
-        let address = match remote::local_address() {
-            _ if s.remote_by_name && !name.is_empty() => Some(format!("{name}.local")),
-            ip => ip.map(|i| i.to_string()),
+        let own = remote::net::adapters();
+        let (nearby, tailscale) = (remote::net::nearby(&own), remote::net::tailscale(&own));
+        let through = tailscale.filter(|_| s.remote_tailscale && s.code_for_tailscale);
+        let (kind, address) = match (through, nearby) {
+            (Some(t), _) => ("tailscale", Some(t.ip.to_string())),
+            (_, Some(_)) if s.remote_by_name && !name.is_empty() => ("name", Some(format!("{name}.local"))),
+            (_, n) => ("number", n.map(|a| a.ip.to_string())),
         };
+        // Asking Windows takes a moment, so only while someone adds a phone.
+        let public = self.pairing.is_some() && through.or(nearby).is_some_and(|a| a.is_public());
         let pair = self.pairing.as_ref().zip(self.remote.as_ref()).zip(address.as_ref()).and_then(|((d, r), a)| {
             let host = format!("http://{a}:{}/", r.port);
             let qr = qrcode::QrCode::new(format!("{host}#{}", d.secret())).ok()?;
@@ -397,7 +455,8 @@ impl<S: Shell> App<S> {
         let state = serde_json::json!({
             "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "offline": self.offline, "report": self.report,
             "found": self.found, "update": self.update, "updatable": update::possible(), "autocheck": s.auto_check, "due": s.auto_check && now().abs_diff(s.checked) >= 86_400,
-            "remote": { "on": self.remote.is_some(), "failed": self.remote_error, "byname": s.remote_by_name, "network": address.is_some(), "pair": pair, "pairing": self.pairing.is_some(),
+            "remote": { "on": self.remote.is_some(), "failed": self.remote_error, "address": kind, "tailscale": { "found": tailscale.is_some(), "on": s.remote_tailscale },
+                "network": address.is_some(), "public": public, "reached": self.remote.as_ref().is_some_and(Remote::reached), "pair": pair, "pairing": self.pairing.is_some(),
                 "phones": s.devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name, "online": online.contains(&d.id) })).collect::<Vec<_>>() },
         });
         self.shell.menu_script(&format!("window.menuState&&window.menuState({state})"));

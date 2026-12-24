@@ -1,5 +1,5 @@
 'use strict';
-// The phone remote. Plain web page, no account, nothing leaves the home network.
+// The phone remote. Plain web page, no account, nothing goes anywhere but to the handheld.
 const $ = (id) => document.getElementById(id);
 const b64 = { to: (u) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
   from: (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)) };
@@ -77,6 +77,8 @@ layout(level);
 let known = {};
 try { known = JSON.parse(store.get('at')) || {}; } catch (e) { /* never spoke */ }
 const isNumber = (host) => /^[\d.]+$/.test(host);
+// Opened at the handheld's number in Tailscale, which works from anywhere.
+const anywhere = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(location.hostname);
 const saved = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 let link = null, good = '', wait = 500, timer = 0, state = {};
 let closed = false, refusals = 0, removed = {};
@@ -86,11 +88,11 @@ function trouble(no) {
   const offline = !navigator.onLine;
   status('off', no ? 'Not paired any more' : offline ? 'Phone is offline' : 'Not connected');
   tip(no ? 'This phone was removed, or the code was used or too old. Add it again from the menu on the handheld.'
-    : offline ? 'This phone has no network. Connect it to the same Wi-Fi as the handheld.'
+    : offline ? 'This phone has no network. Connect it to the same network as the handheld.'
       : closed ? 'Bumperr was closed, or its phone remote was turned off. This page connects again when it’s back.'
         : refusals > 1 ? 'The handheld is probably on, but Bumperr isn’t open or its phone remote is off.'
           : refusals < 0 ? 'No answer. The handheld is probably asleep or on another network. If it’s on, check that Bumperr is open.'
-            : 'Is Bumperr open, and is the phone on the same Wi-Fi?');
+            : anywhere ? 'Is Bumperr open, and is Tailscale on, here and on the handheld?' : 'Is Bumperr open, and is the phone on the same Wi-Fi?');
 }
 
 function connect() {
@@ -159,7 +161,7 @@ addEventListener('hashchange', () => { const old = link; link = null; good = '';
 // moves from the number to the name, which stays the same, if the name works on
 // this phone. A page opened from the home screen never moves: an iPhone shows
 // other addresses in a window on top.
-let stay = saved || !isNumber(location.hostname), mover = 0, held = false, touched = -3000;
+let stay = saved || anywhere || !isNumber(location.hostname), mover = 0, held = false, touched = -3000;
 for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'input']) addEventListener(n, () => { held = n === 'pointerdown'; touched = performance.now(); }, true);
 const busy = () => held || !$('levels').hidden || performance.now() - touched < 3000 || document.hidden || !$('touch').hidden || $('text').value || document.activeElement === $('text');
 function settle() {

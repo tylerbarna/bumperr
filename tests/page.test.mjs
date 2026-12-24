@@ -9,7 +9,7 @@ const MOCK = new URL('./mock.html', import.meta.url).href;
 const id = async (r) => (await r.ring())?.id;
 const seq = async (r, names) => { for (const n of names.split(' ')) await r.pad(n); };
 
-test('controller engine', { concurrency: 5 }, async (t) => {
+test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => {
   // ONLY='some words' runs just the tests with that in their name.
   const it = (name, hash, opts, fn) => t.test(name, { skip: !new RegExp(process.env.ONLY || '').test(name) }, async () => {
     const r = await start(`${MOCK}${opts.changed ? '?v=changed' : ''}${hash}`, opts);

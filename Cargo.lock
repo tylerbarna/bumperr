@@ -115,13 +115,14 @@ dependencies = [
 
 [[package]]
 name = "bumperr"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "crypto_secretbox",
  "getrandom 0.3.4",
  "http",
  "httparse",
+ "libc",
  "qrcode",
  "serde",
  "serde_json",

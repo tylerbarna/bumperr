@@ -19,6 +19,10 @@ pub struct Settings {
     pub remote: bool,
     /// Use the handheld's name instead of its number in the pairing code.
     pub remote_by_name: bool,
+    /// Let phones connect through Tailscale. Off unless someone turns it on.
+    pub remote_tailscale: bool,
+    /// Use the number in Tailscale in the pairing code.
+    pub code_for_tailscale: bool,
     /// Look for a new version once a day. Off unless someone turns it on.
     pub auto_check: bool,
     /// When that was last done, in seconds since 1970.
@@ -48,6 +52,8 @@ impl Default for Settings {
             vibrate: false,
             remote: false,
             remote_by_name: false,
+            remote_tailscale: false,
+            code_for_tailscale: false,
             auto_check: false,
             checked: 0,
             welcomed: false,

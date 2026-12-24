@@ -44,6 +44,11 @@ mod imp {
             }
         }
     }
+    pub fn open_network_settings() {
+        unsafe {
+            ShellExecuteW(None, w!("open"), w!("ms-settings:network"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        }
+    }
     /// The curl that is part of Windows, never one found elsewhere.
     pub fn curl() -> Command {
         let mut buf = [0u16; 260];
@@ -141,6 +146,8 @@ mod imp {
             quietly(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }, &[url]);
         }
     }
+    /// Only Windows sorts networks into public and private ones.
+    pub fn open_network_settings() {}
     pub fn computer_name() -> String {
         std::fs::read_to_string("/proc/sys/kernel/hostname").map(|s| s.trim().to_string()).unwrap_or_default()
     }

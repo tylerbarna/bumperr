@@ -8,7 +8,15 @@ const memory = {};
 const ZOOMS = [75, 90, 100, 110, 125, 150, 175, 200];
 const step = (by) => { const i = ZOOMS.findIndex((z) => z >= state.zoom); post({ t: 'zoom', to: ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? ZOOMS.length - 1 : i) + by))] }); };
 const onOff = (b) => (b ? 'On' : 'Off');
-const go = (s) => () => { memory[screen] = at; screen = s; at = memory[s] || 0; if (s === 'pair') { at = 0; post({ t: 'pair', on: true }); } draw(); };
+const go = (s) => () => { memory[screen] = at; screen = s; at = memory[s] || 0; if (s === 'pair') { at = 0; newCode(); } draw(); };
+// Nothing says that a network keeps devices apart. But if no phone has come by after a while, that is a likely reason.
+const PATIENCE = 30000;
+let codeAt = 0;
+function newCode() {
+  codeAt = performance.now();
+  setTimeout(() => { if (screen === 'pair' && !state.remote.reached) { at = 0; draw(); } }, PATIENCE + 100);
+  post({ t: 'pair', on: true });
+}
 const send = (t, more) => () => post({ t, ...more });
 
 // The buttons that can be changed, and what a button can do. The same names as in src/settings.rs.
@@ -41,6 +49,11 @@ const report = { label: 'Problem report', small: 'Tell us what doesn’t work', 
   go('report')();
 } };
 
+const ADDRESS = {
+  number: { value: 'Number', small: 'Works on every phone' },
+  name: { value: 'Name', small: 'Keeps working if the router changes the number. Doesn’t work on every phone.' },
+  tailscale: { value: 'Tailscale', small: 'Works anywhere, if the phone has Tailscale on too' },
+};
 const SCREENS = {
   main: () => ({
     title: state.offline ? 'Can’t reach Plex' : 'Menu',
@@ -73,19 +86,26 @@ const SCREENS = {
     if (r.on) {
       items.push({ label: 'Add a phone', run: go('pair') });
       for (const p of r.phones) items.push({ label: p.name, small: p.online ? 'Connected' : 'Not connected', value: 'Remove', run: () => { ask = p; go('forget')(); } });
-      items.push({ label: 'Address in the code', small: r.byname ? 'Keeps working if the router changes the number. Doesn’t work on every phone.' : 'Works on every phone', value: r.byname ? 'Name' : 'Number', run: () => post({ t: 'byname', on: !r.byname }) });
+      const t = r.tailscale, all = ['number', 'name', ...(t.on && t.found ? ['tailscale'] : [])], next = all[(all.indexOf(r.address) + 1) % all.length];
+      if (t.found || t.on) items.push({ label: 'Tailscale', small: t.found ? 'Lets phones in your Tailscale network connect from anywhere' : 'Tailscale isn’t running on this device', value: onOff(t.on), run: () => post({ t: 'tailscale', on: !t.on }) });
+      items.push({ label: 'Address in the code', ...ADDRESS[r.address], run: () => post({ t: 'address', to: next }) });
     }
     return { title: 'Phone remote', items,
-      note: r.failed ? 'The remote couldn’t start. Another program may be using port 48710.' : r.on ? '' : 'Use your phone as a remote. It works only on your home network and only for phones you add here.' };
+      note: r.failed ? 'The remote couldn’t start. Another program may be using port 48710.' : r.on ? '' : 'Use your phone as a remote. It works while both are on the same network, and only for phones you add here.' };
   },
   forget: () => ({ title: `Remove ${ask.name}?`, note: 'It can’t control Plex any more until you add it again.', items: [
     { label: 'Keep it', run: () => back() }, { label: 'Remove', danger: true, run: () => { post({ t: 'forget', id: ask.id }); back(); } }] }),
   pair: () => {
-    const p = state.remote.pair;
-    return { title: 'Add a phone', qr: p && p.qr,
-      text: p ? [['1. ', 'Connect the phone to the same Wi-Fi.'], ['2. ', 'Point its camera at the code and open the link.'], ...(state.fullscreen === null ? [] : [['3. ', 'If Windows asks, allow access on private networks.']]), ['', 'The code works for one phone, for five minutes. Don’t share a photo of it.']]
-        : [['', !state.remote.network ? 'The handheld isn’t connected to a home network.' : state.remote.pairing ? 'Making a code…' : 'Done. The phone is connected.']],
-      items: [{ label: p ? 'Cancel' : 'Done', run: () => back() }, ...(p ? [{ label: 'New code', run: send('pair', { on: true }) }] : [])] };
+    const r = state.remote, p = r.pair, far = r.address === 'tailscale';
+    const late = !r.reached && performance.now() - codeAt > PATIENCE;
+    const warn = !p || r.reached ? '' : r.public ? 'Windows treats this network as public, so it may keep phones out. If you trust it, open the settings below, choose this network, and set it to Private.'
+      : !late ? '' : far ? 'No phone has reached Bumperr yet. Is Tailscale turned on, on the phone too?'
+        : 'No phone has reached Bumperr yet. Guest, hotel and office Wi-Fi often keeps devices apart. Your phone’s own hotspot usually works.';
+    return { title: 'Add a phone', qr: p && p.qr, warn,
+      text: p ? [['1. ', far ? 'Turn on Tailscale on the phone.' : 'Connect the phone to the same Wi-Fi.'], ['2. ', 'Point its camera at the code and open the link.'], ...(state.fullscreen === null ? [] : [['3. ', 'If Windows asks, allow access on private networks.']]), ['', 'The code works for one phone, for five minutes. Don’t share a photo of it.']]
+        : [['', !r.network ? 'The handheld isn’t connected to a network.' : r.pairing ? 'Making a code…' : 'Done. The phone is connected.']],
+      items: [{ label: p ? 'Cancel' : 'Done', run: () => back() }, ...(p ? [{ label: 'New code', run: () => { newCode(); } }] : []),
+        ...(p && r.public && !r.reached ? [{ label: 'Open network settings', small: 'In Windows. The code stays here meanwhile', run: send('networksettings') }] : [])] };
   },
   custom: () => ({ title: 'Change buttons', note: 'Press left or right to choose. The on-screen keyboard and this menu keep their own buttons.', items: [
     ...Object.keys(CUSTOM).map((from) => {
@@ -149,6 +169,7 @@ function draw() {
   const list = $('list');
   list.textContent = '';
   if (below) list.scrollTop = 0;
+  if (s.warn) list.append(make('div', 'text warn', s.warn));
   if (s.qr) {
     const box = make('div', s.big ? 'qr big' : 'qr');
     box.append(document.importNode(new DOMParser().parseFromString(s.qr, 'image/svg+xml').documentElement, true));
@@ -219,6 +240,8 @@ window.menuState = (s) => {
   // Not again right away, should the app's answer to the last check be late.
   if (s.due && !s.offline && performance.now() - asked > 60000) check();
 };
+// Back from Windows' settings: the network may be private by now.
+addEventListener('focus', () => { if (screen === 'pair') post({ t: 'ready' }); });
 window.menuCommand = (m) => { const n = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b' }[m.c]; if (n) press(n); };
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b' };
 addEventListener('keydown', (e) => { if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key]); } });

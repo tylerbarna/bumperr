@@ -10,7 +10,7 @@ The app has no account, no tracking and no server of its own. It connects to:
 
 - Plex, and what Plex's web app connects to, such as your own server
 - the sign-in page of Google, Apple or Facebook, if you choose to use it
-- phones you added, on your home network
+- phones you added, on the same network, or through Tailscale if you turn that on
 - GitHub, only when you choose “Check for updates” or “Update now” in the menu. If you turn on “Check automatically”, which is off at first, it is also asked once a day when you open the menu. Like every website, it then sees your internet address and the browser's version, and nothing else about you
 
 Plex servers get the name “Bumperr” as the device's name, in place of the browser's name that Plex's web app sends. The handheld's own name isn't sent.
@@ -40,7 +40,8 @@ The checksum finds a damaged or incomplete download. It can't show who made the 
 
 It is off until you turn it on. While it is on, the app listens on port 48710.
 
-- **Only the home network:** requests from public internet addresses are ignored. Requests made through another website are refused: the page has to come from a home network number or a `.local` name, with the app's own port. Such a page still needs a paired phone's key.
+- **Only the same network:** only devices with a private address, or in the same part of the network as the handheld, get an answer. Everyone else on the internet is ignored. Requests made through another website are refused: the page has to come from a private number, the handheld's own number or a `.local` name, with the app's own port. Such a page still needs a paired phone's key.
+- **Tailscale** is off until you turn it on. Then devices with a Tailscale address get an answer too, but only through Tailscale's own connection. Some internet providers use the same addresses; those are still ignored.
 - **Pairing:** the code contains a random 256-bit key. It works once, for five minutes. The phone then gets a new key of its own, so a photo of a used code is worthless. You can remove each phone.
 - **Every message** is encrypted and checked with XSalsa20-Poly1305 (NaCl), with new keys for each connection. Messages can't be read, changed, repeated or reordered without the key. The phone page uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js).
 - **A fixed list of commands.** A phone can press buttons, move the pointer, seek, and type into a field that is already selected. Text never triggers shortcuts.
@@ -50,6 +51,6 @@ It is off until you turn it on. While it is on, the app listens on port 48710.
 
 ### Its limits
 
-- **The page itself comes over plain HTTP.** A home device can't get a certificate that phones trust, and phones block the usual workaround. Someone who can actively change traffic on your Wi-Fi, or answer there in the handheld's name, while the phone loads the page could replace the page and get that phone's key. They could then control Plex in this app, and nothing else on the handheld. Use the remote only on a network you trust, and turn it off elsewhere.
+- **The page itself comes over plain HTTP.** A device at home can't get a certificate that phones trust, and phones block the usual workaround. Someone who can actively change traffic on your Wi-Fi, or answer there in the handheld's name, while the phone loads the page could replace the page and get that phone's key. They could then control Plex in this app, and nothing else on the handheld. Use the remote only on a network you trust, and turn it off elsewhere.
 - **The phone's key is in the address of the page**, because an iPhone passes nothing else on to a home screen icon. Don't share that link or a screenshot of the address.
 - Anyone holding a paired, unlocked phone can use it, like any remote.

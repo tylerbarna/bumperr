@@ -1,5 +1,12 @@
 # What changed
 
+## 0.3.1
+
+- New: **Add a phone** says when Windows treats the network as public, which may keep phones out, and opens the right settings. It also says so when no phone has come by after half a minute, as on hotel Wi-Fi.
+- New: the phone remote can work from anywhere through Tailscale, if you have it on both devices. It's off until you turn it on.
+- The phone remote also works on networks that don't give out private addresses, such as some offices and campuses.
+- The guides said that the remote only works at home. It works on any network that both devices share.
+
 ## 0.3.0
 
 - New: left and right no longer jump right away while you watch. They choose a place, with preview pictures if your Plex server has them. Holding goes faster, **A** jumps and **B** cancels. The stick needs a firmer push there.

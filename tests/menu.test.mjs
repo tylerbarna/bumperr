@@ -18,7 +18,7 @@ async function open(run, prepare = () => {}) {
     const page = await browser.newPage({ viewport: { width: 560, height: 720 }, locale: 'de-DE' });
     const sent = [], problems = [];
     page.on('pageerror', (e) => problems.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|api\.github/.test(m.location().url)) problems.push(m.text()); });
-    const state = { version: '0.0', zoom: 100, fullscreen: true, swap: false, buttons: {}, vibrate: false, offline: false, remote: { on: false, failed: false, byname: false, network: true, pair: null, pairing: false, phones: [] }, report: null };
+    const state = { version: '0.0', zoom: 100, fullscreen: true, swap: false, buttons: {}, vibrate: false, offline: false, remote: { on: false, failed: false, address: 'number', tailscale: { found: false, on: false }, network: true, public: false, reached: false, pair: null, pairing: false, phones: [] }, report: null };
     await page.exposeFunction('__host', (s) => { sent.push(JSON.parse(s)); });
     await page.addInitScript(() => { window.ipc = { postMessage: (s) => window.__host(s) }; });
     await prepare(page);
@@ -57,6 +57,39 @@ test('menu', () => open(async ({ page, state, sent, set, key, on }) => {
     state.offline = true; await set(); await key('ArrowUp'); assert.match(await page.textContent('#title'), /Can’t reach/);
     const offline = await page.locator('.item .label').allTextContents();
     assert.ok(offline.some((l) => /Problem report/.test(l)) && !offline.some((l) => /updates/.test(l)));
+}));
+
+test('adding a phone: networks that keep phones out', () => open(async ({ page, state, sent, set, key, on, choose }) => {
+  const warning = () => page.locator('.warn').allTextContents().then((l) => l[0] || '');
+  Object.assign(state.remote, { on: true, pairing: true, public: true, pair: { host: 'http://192.168.0.2:48710/', qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9H0z" fill="#000"/></svg>' } }); await set();
+  await choose('Phone remote'); await choose('Add a phone'); assert.deepEqual(sent.at(-1), { t: 'pair', on: true });
+  assert.match(await warning(), /treats this network as public/);
+  await page.screenshot({ path: 'test-results/menu-public.png' });
+  await choose('Open network settings'); assert.deepEqual(sent.at(-1), { t: 'networksettings' });
+  await page.evaluate(() => dispatchEvent(new Event('focus'))); assert.deepEqual(sent.at(-1), { t: 'ready' }, 'looks again afterwards');
+  // Set to private: no warning, until nobody has come by for half a minute.
+  state.remote.public = false; await set(); assert.equal(await warning(), ''); assert.equal(await page.locator('.item').count(), 2);
+  await page.clock.runFor(29000); assert.equal(await warning(), '');
+  await page.clock.runFor(1200); assert.match(await warning(), /keeps devices apart.*hotspot/);
+  assert.equal(await page.evaluate(() => document.getElementById('list').scrollTop), 0, 'and it can be seen');
+  await page.screenshot({ path: 'test-results/menu-nobody.png' });
+  await choose('New code'); await set(); assert.equal(await warning(), '', 'a new code, new patience');
+  await page.clock.runFor(31000); state.remote.reached = true; await set(); assert.equal(await warning(), '', 'a phone has been here');
+  await key('Escape');
+}, (page) => page.clock.install()));
+
+test('Tailscale is only offered where it is, and off at first', () => open(async ({ page, state, sent, set, key, choose }) => {
+  const labels = () => page.locator('.item .label').allTextContents().then((l) => l.join('|'));
+  state.remote.on = true; await set(); await choose('Phone remote');
+  assert.doesNotMatch(await labels(), /Tailscale/);
+  await choose('Address in the code'); assert.deepEqual(sent.at(-1), { t: 'address', to: 'name' });
+  state.remote.address = 'name'; await set(); await key('Enter'); assert.deepEqual(sent.at(-1), { t: 'address', to: 'number' }, 'no Tailscale in the choice');
+  state.remote.address = 'number'; state.remote.tailscale.found = true; await set();
+  await choose('Tailscale'); assert.deepEqual(sent.at(-1), { t: 'tailscale', on: true });
+  state.remote.tailscale.on = true; state.remote.address = 'tailscale'; await set(); await page.screenshot({ path: 'test-results/menu-tailscale.png' });
+  await choose('Address in the code'); assert.deepEqual(sent.at(-1), { t: 'address', to: 'number' });
+  state.remote.pair = { host: 'http://100.64.0.2:48710/', qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>' }; await set();
+  await choose('Add a phone'); assert.match(await page.textContent('#list'), /Turn on Tailscale on the phone/);
 }));
 
 test('change buttons, and vibration', () => open(async ({ page, state, sent, set, key, on, choose }) => {

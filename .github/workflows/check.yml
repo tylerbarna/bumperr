@@ -28,6 +28,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: npm ci
-      - run: npm test
+      # Few browsers at a time: the tests are about timing, and this machine is small.
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - run: node --test --test-concurrency=1 --test-reporter=spec tests/menu.test.mjs tests/page.test.mjs tests/remote.test.mjs tests/update.test.mjs
         env: { BROWSER_CHANNEL: msedge }
       - run: cargo build --release --locked

@@ -4,7 +4,7 @@ Your phone's browser becomes a remote: a D-pad, a touchpad, playback buttons, vo
 
 ## Add a phone
 
-1. Connect the phone to the same Wi-Fi as the handheld. A guest network usually doesn't work.
+1. Connect the phone to the same Wi-Fi as the handheld. At home or elsewhere makes no difference, see [Away from home](#away-from-home).
 2. On the handheld, press **Menu** and open **Phone remote**. Turn it on.
 3. The first time, Windows asks whether the app may use the network. Allow it on **private networks**. This window needs the touchscreen, and it can appear behind the app.
 4. Choose **Add a phone**, point the phone's camera at the code and open the link.
@@ -12,6 +12,27 @@ Your phone's browser becomes a remote: a D-pad, a touchpad, playback buttons, vo
 Each code works for one phone, for five minutes. For another phone, make a new code.
 
 A phone stays paired until you remove it, also after you close the page or restart the handheld.
+
+## Away from home
+
+The phone and the handheld have to be able to reach each other. Bumperr doesn't care whose network that is.
+
+- **Someone else's Wi-Fi** works like yours. Windows usually treats a new network as public and may then keep phones out. **Add a phone** tells you so, and has a button for the settings: set the network to **Private**, but only if you trust the people on it.
+- **Guest, hotel, café and office Wi-Fi** often keeps devices apart. Bumperr can't change that. If no phone has come by after half a minute, it says so.
+- **Your phone's hotspot** is the usual way out: connect the handheld to it. Watching then uses your phone's data.
+- **Tailscale** works across different networks, also over mobile data. See below.
+
+In another network the handheld has another address, so an icon on the home screen may not find it there. Add the phone again for that network.
+
+### Tailscale
+
+[Tailscale](https://tailscale.com) is a separate app that connects your own devices privately over the internet. If it runs on the handheld, **Menu › Phone remote** has an item for it, which is off at first.
+
+1. Install Tailscale on the phone too, and sign in to the same account.
+2. On the handheld, turn on **Menu › Phone remote › Tailscale**.
+3. Choose **Add a phone** and scan the code. It now has the handheld's Tailscale address, which stays the same everywhere.
+
+While it's on, any device in your Tailscale network can open the remote's page, but still only phones you added can control anything. For a phone without Tailscale, set **Address in the code** to **Number** before you make its code.
 
 ## Put it on the home screen
 
@@ -48,7 +69,7 @@ On the handheld: **Menu › Phone remote**, then choose the phone. It is disconn
 The remote says what is probably wrong, and keeps trying by itself. If that doesn't help:
 
 1. Is the app open on the handheld, and is the remote turned on?
-2. Are both on the same Wi-Fi? Turn off mobile data or a VPN on the phone to be sure.
-3. Is the handheld's Wi-Fi set to **Private**? In Windows: **Settings › Network & internet › Wi-Fi › your network**.
+2. Are both on the same Wi-Fi? Turn off mobile data or a VPN on the phone to be sure, unless you use [Tailscale](#tailscale).
+3. Is the handheld's Wi-Fi set to **Private**? **Add a phone** warns you if it isn't. In Windows: **Settings › Network & internet › Wi-Fi › your network**.
 4. Did you close or decline Windows' question about network access? Windows then blocks the app. Open **Windows Security › Firewall & network protection › Allow an app through firewall**, choose **Change settings**, and tick **Private** for **bumperr.exe**.
 5. **It worked before and then stopped:** the router may have given the handheld another number. An open remote finds it again by itself if your phone can find devices by name. An icon that was made with the old number can't: add the phone again and make a new icon. To prevent it, reserve an address for the handheld in your router.
