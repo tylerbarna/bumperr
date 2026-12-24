@@ -1,8 +1,9 @@
 # What changed
 
-## Not released yet
+## 0.2.1
 
-- Moving around takes about half the processing it did, and far less on long lists.
+- Button presses take about half the processing they did, and far less on long lists.
+- The phone remote was tested in Safari on a simulated iPhone, and the guide now says where newer iPhones keep **Add to Home Screen**.
 
 ## 0.2.0
 
