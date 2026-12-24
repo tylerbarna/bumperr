@@ -19,10 +19,10 @@ const DOES = { x: 'Play', y: 'Options, subtitles', lb: 'Previous tab', rb: 'Next
 // Asked only when "Check for updates" is chosen, or once a day if someone turned that on.
 const LATEST = 'https://api.github.com/repos/tylerbarna/bumperr/releases/latest';
 const numbers = (v) => (/^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v) || []).slice(1).map(Number);
-let update = '';
+let update = '', asked = -Infinity;
 async function check() {
   if (update === 'busy') return;
-  update = 'busy';
+  update = 'busy'; asked = performance.now();
   post({ t: 'checked', version: '' });
   try {
     const r = await fetch(LATEST, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) });
@@ -216,7 +216,8 @@ window.menuState = (s) => {
   // One item more near the top: what was selected stays selected.
   if (state && !state.found && s.found) { if (screen !== 'main') memory.main += memory.main > 0; else if (at) at++; }
   state = s; draw();
-  if (s.due && !s.offline) check();
+  // Not again right away, should the app's answer to the last check be late.
+  if (s.due && !s.offline && performance.now() - asked > 60000) check();
 };
 window.menuCommand = (m) => { const n = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b' }[m.c]; if (n) press(n); };
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b' };

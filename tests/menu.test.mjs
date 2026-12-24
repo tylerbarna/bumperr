@@ -12,12 +12,13 @@ async function open(run, prepare = () => {}) {
   const files = { '/': ['menu/index.html', 'text/html'], '/menu.css': ['menu/menu.css', 'text/css'], '/menu.js': ['menu/menu.js', 'text/javascript'], '/gamepad.js': ['shared/gamepad.js', 'text/javascript'] };
   const web = createServer((q, r) => { const f = files[q.url]; if (!f) { r.writeHead(404).end(); return; } r.writeHead(200, { 'content-type': f[1], 'content-security-policy': CSP }).end(read(f[0])); });
   await new Promise((r) => { web.listen(0, '127.0.0.1', r); });
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+  let browser;
   try {
+    browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
     const page = await browser.newPage({ viewport: { width: 560, height: 720 }, locale: 'de-DE' });
     const sent = [], problems = [];
     page.on('pageerror', (e) => problems.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|api\.github/.test(m.location().url)) problems.push(m.text()); });
-    const state = { version: '0.0', zoom: 100, fullscreen: true, swap: false, offline: false, remote: { on: false, failed: false, byname: false, network: true, pair: null, pairing: false, phones: [] }, report: null };
+    const state = { version: '0.0', zoom: 100, fullscreen: true, swap: false, buttons: {}, vibrate: false, offline: false, remote: { on: false, failed: false, byname: false, network: true, pair: null, pairing: false, phones: [] }, report: null };
     await page.exposeFunction('__host', (s) => { sent.push(JSON.parse(s)); });
     await page.addInitScript(() => { window.ipc = { postMessage: (s) => window.__host(s) }; });
     await prepare(page);
@@ -26,11 +27,11 @@ async function open(run, prepare = () => {}) {
     const set = () => page.evaluate((s) => window.menuState(s), state);
     const key = async (...ks) => { for (const k of ks) await page.keyboard.press(k); };
     const on = () => page.textContent('.item.on .label');
-    const choose = async (label) => { for (let i = 0; i < 20 && await on() !== label; i++) await key('ArrowDown'); assert.equal(await on(), label); await key('Enter'); };
+    const choose = async (label) => { for (let i = 0; i < 20 && !(await on()).startsWith(label); i++) await key('ArrowDown'); assert.equal((await on()).slice(0, label.length), label); await key('Enter'); };
     await set();
     await run({ page, state, sent, set, key, on, choose });
     assert.deepEqual(problems, []);
-  } finally { await browser.close(); web.close(); }
+  } finally { await browser?.close(); web.close(); }
 }
 
 test('the test uses the same rules as the app', () => {
@@ -56,6 +57,22 @@ test('menu', () => open(async ({ page, state, sent, set, key, on }) => {
     state.offline = true; await set(); await key('ArrowUp'); assert.match(await page.textContent('#title'), /Can’t reach/);
     const offline = await page.locator('.item .label').allTextContents();
     assert.ok(offline.some((l) => /Problem report/.test(l)) && !offline.some((l) => /updates/.test(l)));
+}));
+
+test('change buttons, and vibration', () => open(async ({ page, state, sent, set, key, on, choose }) => {
+  await choose('Vibration'); assert.deepEqual(sent.at(-1), { t: 'vibrate', on: true });
+  state.vibrate = true; await set(); await key('Enter'); assert.deepEqual(sent.at(-1), { t: 'vibrate', on: false });
+  await key('ArrowUp', 'Enter'); assert.equal(await page.textContent('#title'), 'Change buttons');
+  assert.equal(await on(), 'X');
+  // Left from the first choice goes round to the last one.
+  await key('ArrowLeft'); assert.deepEqual(sent.at(-1), { t: 'button', from: 'x', to: 'none' });
+  await key('ArrowRight'); assert.deepEqual(sent.at(-1), { t: 'button', from: 'x', to: 'y' });
+  state.buttons = { x: 'mute' }; await set();
+  assert.match(await page.textContent('.item.on'), /Changed.*Mute/);
+  await page.screenshot({ path: 'test-results/menu-custom.png' });
+  await choose('Back to normal'); assert.deepEqual(sent.at(-1), { t: 'resetbuttons' });
+  await key('Escape'); assert.match(await on(), /^Change buttons/);
+  await choose('Buttons'); assert.match(await page.textContent('#note'), /changed some/);
 }));
 
 const battery = (page, now) => page.addInitScript((now) => {
@@ -143,6 +160,7 @@ test('checking once a day', async () => {
     assert.equal(asked, 0, 'not without a connection');
     state.offline = false; await set(); await set();
     while (!sent.some((m) => m.version === '0.10.0')) await page.waitForTimeout(20);
+    await set(); await page.waitForTimeout(100); // The app's answer may be late.
     assert.equal(asked, 1); assert.deepEqual(sent.filter((m) => m.t === 'checked').map((m) => m.version), ['', '0.10.0']);
     Object.assign(state, { due: false, found: '0.10.0' }); await set();
     assert.equal(await on(), 'Back to Plex', 'A still goes back'); assert.ok(!sent.some((m) => m.t === 'update'));
@@ -178,8 +196,9 @@ test('problem report', () => open(async ({ page, state, sent, set, key, on, choo
 
 // Browsers show a page no controller until a button is pressed in it.
 test('the first press after the menu opens', async () => {
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+  let browser;
   try {
+    browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
     const page = await browser.newPage();
     const run = (from, to) => page.evaluate(async ([code, from, to]) => {
       const createPads = new Function(`${code}; return createPads;`)();
@@ -191,5 +210,5 @@ test('the first press after the menu opens', async () => {
     }, [read('shared/gamepad.js'), from, to]);
     assert.deepEqual(await run(900, 1000), ['a'], 'a new press counts, although the controller was hidden until then');
     assert.deepEqual(await run(0, 900), [], 'a button still held from before does not');
-  } finally { await browser.close(); }
+  } finally { await browser?.close(); }
 });
