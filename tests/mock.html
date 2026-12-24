@@ -54,7 +54,16 @@ function menu(x, y) {
   const p = $(`<div id="pop" style="left:${Math.min(x, innerWidth - 190)}px;top:${Math.min(y, innerHeight - 130)}px"></div>`);
   ['Play next', 'Add to list', 'Get info'].forEach((t, i) => { const b = $(`<button ${changed ? '' : 'role="menuitem"'} id="m${i}">${t}</button>`); b.onclick = () => { note(`menu ${t}`); p.remove(); }; p.append(b); });
   modal.append(p);
-  if (!changed) addEventListener('keydown', function f(e) { if (e.key === 'Escape') { p.remove(); removeEventListener('keydown', f); } });
+  // As Plex's "Add to": opens next to the menu on hover, after a moment, and closes the same way.
+  if (window.nested) {
+    const b = $('<button role="menuitem" id="m3">Add to</button>'); let sub = null, timer = 0; p.append(b);
+    const set = (on, wait = 100) => { clearTimeout(timer); timer = setTimeout(() => { if (!on || !p.isConnected) { sub?.remove(); sub = null; return; } if (sub) return;
+      const r = b.getBoundingClientRect(); sub = $(`<div id="sub" style="position:absolute;z-index:9;width:150px;background:#333;left:${nested === 'left' ? r.left - 150 : r.right}px;top:${r.top - 8}px"></div>`);
+      ['One', 'Two'].forEach((t, i) => { const c = $(`<button role="menuitem" id="n${i}" style="display:block;width:100%;height:30px">${t}</button>`); c.onmousedown = (e) => e.stopPropagation(); c.onclick = () => { note(`sub ${t}`); set(false, 0); p.remove(); }; sub.append(c); });
+      sub.onmouseenter = () => set(true); sub.onmouseleave = () => set(false); modal.append(sub); }, wait); };
+    b.onmouseenter = () => set(true); b.onmouseleave = () => set(false); b.onclick = () => set(true, 0);
+  }
+  if (!changed) addEventListener('keydown', function f(e) { if (e.key === 'Escape') { p.remove(); document.querySelector('#sub')?.remove(); removeEventListener('keydown', f); } });
   setTimeout(() => addEventListener('mousedown', function f(e) { if (!p.contains(e.target)) { p.remove(); removeEventListener('mousedown', f); } }), 0);
 }
 const wav = (() => { const n = 8000 * 600, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer); const s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
@@ -73,6 +82,12 @@ function choices(v) {
 }
 function player() {
   const p = $(`<div id="player"><video autoplay></video><a id="heading" href="#!/elsewhere" style="position:absolute;left:20px;top:20px;width:120px;height:30px">Film title</a><div id="bar"><button id="prev">&lt;</button><button id="pp">II</button><button id="stop">S</button><button id="set"${changed ? '' : ' data-testid="videoSettingsButton"'}>O</button></div></div>`);
+  // Plex's own bar, with pictures over it for the mouse.
+  if (window.pictures) {
+    const s = $('<div id="seek" style="position:absolute;left:100px;right:100px;bottom:90px;height:24px"><div style="position:absolute;inset:0;pointer-events:none;transform:translateX(-99%)"><button role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="600000" style="width:12px;height:12px;pointer-events:auto"></button></div></div>'), t = $('<div style="position:absolute;pointer-events:none;width:176px;height:99px"></div>');
+    let woken = false; s.onmousemove = (e) => { setTimeout(() => { woken = true; }, 50); const r = s.getBoundingClientRect(), at = Math.round((e.clientX - r.left) / r.width * 600), i = document.createElement('div'); t.style.left = `${e.clientX - 88}px`; t.style.top = `${r.top - 109}px`; i.style.cssText = 'width:176px;height:99px'; const src = window.pictures === 'broken' ? `missing-${at}.png` : `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='176' height='99'><rect width='176' height='99' fill='teal'/><text x='50' y='60' font-size='30' fill='white'>${at}</text></svg>`; i.style.backgroundImage = `url("${src}")`; if (woken) t.replaceChildren(i); p.append(t); };
+    s.onmouseleave = () => t.remove(); s.onclick = (e) => { const r = s.getBoundingClientRect(); note(`bar ${Math.round((e.clientX - r.left) / r.width * 600)}`); }; p.append(s);
+  }
   const v = p.querySelector('video'), bar = p.querySelector('#bar'); v.src = wav; app.append(p); window.video = v;
   let t; const wake = () => { bar.classList.remove('off'); p.querySelector('#heading').style.visibility = ''; clearTimeout(t); t = setTimeout(() => { bar.classList.add('off'); p.querySelector('#heading').style.visibility = 'hidden'; }, 1500); }; p.addEventListener('mousemove', wake); wake();
   window.offer = () => { const b = $('<button id="skip" style="position:absolute;right:40px;bottom:120px;width:130px;height:44px">Skip intro</button>'); b.onclick = () => { note('skipped'); b.remove(); }; p.append(b); };

@@ -21,6 +21,20 @@ try {
     return real.call(this, action, fn);
   };
 } catch (e) { /* not available */ }
+// Plex's page gives the browser's name as the name of the device. This one is
+// called Bumperr, so whoever runs the server can tell it apart. Only the name
+// changes, and only where Plex sends it already.
+try {
+  const NAME = 'X-Plex-Device-Name';
+  const rename = (url) => (String(url).includes(`${NAME}=`) ? String(url).replace(/([?&]X-Plex-Device-Name=)[^&#]*/g, '$1Bumperr') : url);
+  const { open, setRequestHeader } = XMLHttpRequest.prototype;
+  XMLHttpRequest.prototype.open = function (method, url, ...more) { return open.call(this, method, rename(url), ...more); };
+  XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+    return setRequestHeader.call(this, name, String(name).toLowerCase() === NAME.toLowerCase() ? 'Bumperr' : value);
+  };
+  const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+  Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...src, set(url) { src.set.call(this, rename(url)); } });
+} catch (e) { /* then it keeps the browser's name */ }
 // False if Plex hasn't registered a function for it.
 function askPlayer(action, more) {
   const h = mediaHandlers[action];
@@ -57,7 +71,20 @@ function watchMouse() {
 }
 const keyDescribe = { Escape: 27, Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ' ': 32, x: 88, '/': 191, '[': 219, ']': 221 };
 
-async function moveTo(x, y) {
+// One at a time: another move in between would be taken for display scaling.
+let turn = Promise.resolve(), aiming = false, hoverAt = null;
+function moveTo(x, y) {
+  const mine = turn.then(async () => { aiming = true; try { return await aimAt(x, y); } finally { aiming = false; } });
+  turn = mine.catch(() => {});
+  return mine;
+}
+// For what only shows something under the mouse. Just the latest one counts.
+function hoverOver(p) {
+  const waiting = !!hoverAt;
+  hoverAt = p;
+  if (!waiting) turn.then(() => { const q = hoverAt; hoverAt = null; return moveTo(q.x, q.y); });
+}
+async function aimAt(x, y) {
   watchMouse();
   const aim = (off) => mouse('move', { x: x + off, y });
   // The browser only reports a move if the position changes.
@@ -143,6 +170,88 @@ async function seek(sign, big) {
     () => { m.currentTime = clamp(m.currentTime + (sign > 0 ? 30 : -10), 0, m.duration || 1e9); },
   ], () => (sign > 0 ? m.currentTime > t + 4 : m.currentTime < t - 1 || m.currentTime < 1) || m.seeking || !m.isConnected, 700);
 }
+let jumps = 0;
+async function jump(m, to) {
+  const mine = (jumps += 1);
+  await attempt('seekto', [() => askPlayer('seekto', { seekTime: to }), () => { m.currentTime = to; }],
+    () => m.seeking || !m.isConnected || Math.abs(m.currentTime - to) < 4, 500);
+  // Should the picture never arrive, use Plex's own bar, as a person would.
+  setTimeout(async () => {
+    const waiting = () => mine === jumps && !scrub && !paused && m === bigVideo() && m.seeking;
+    if (!waiting()) return;
+    await wakeControls();
+    const bar = plexBar(m);
+    if (bar && waiting()) await clickAt(clamp(bar.left + (bar.right - bar.left) * to / m.duration, bar.left + 1, bar.right - 2), mid(bar).y);
+  }, 4000);
+}
+// Left and right in the player only choose a place; the film goes on. A jumps
+// there, or a moment without a press. B cancels.
+let scrub = null; // { m, to, steps, timer, moved, picture }
+function scrubBy(sign, repeat, onlyOpen) {
+  const m = scrub ? scrub.m : bigVideo();
+  if (!scrub) { scrub = { m, to: m.currentTime, steps: 0, timer: 0 }; showPictures(scrub); }
+  scrub.steps = repeat ? scrub.steps + 1 : 0;
+  if (!onlyOpen) scrub.to = clamp(scrub.to + sign * (scrub.steps < 10 ? 10 : scrub.steps < 25 ? 30 : 60), 0, m.duration - 1);
+  ui.ring(null);
+  drawScrub();
+  clearTimeout(scrub.timer);
+  scrub.moved = scrub.moved || !onlyOpen;
+  scrub.timer = setTimeout(endScrub, 1500, true);
+}
+const drawScrub = () => ui.scrub({ at: scrub.m.currentTime, to: scrub.to, of: scrub.m.duration, picture: scrub.picture });
+// Plex shows a small picture when the mouse is over its own bar, if the server
+// has made them. So the mouse goes there, and the picture is shown larger.
+async function showPictures(mine) {
+  let at = -1, asked = null;
+  while (scrub === mine) {
+    const bar = plexBar(mine.m);
+    if (!bar) await wakeControls();
+    else {
+      const x = clamp(bar.left + (bar.right - bar.left) * mine.to / mine.m.duration, bar.left + 1, bar.right - 2);
+      // Without a picture yet, keep moving: the first move may only wake the bar.
+      if (Math.abs(x - at) >= 1 || !asked) { at = x; wiggle = 1 - wiggle; await moveTo(x, mid(bar).y - wiggle); }
+      const picture = pictureOver(bar, x);
+      if (picture && picture !== asked) {
+        asked = picture;
+        // Only one that really loads. Without it, there are just the times and the bar.
+        const show = (p) => { if (scrub === mine && asked === picture) { mine.picture = p; drawScrub(); } };
+        const image = new Image();
+        image.onload = () => show(image); image.onerror = () => show(null); image.src = picture;
+      }
+    }
+    await sleep(120);
+  }
+  if (at >= 0 && !scrub) hoverOver({ x: innerWidth / 2, y: innerHeight / 2 });
+}
+function plexBar(m) {
+  const wide = (el) => { for (let i = 0; el && i < 5; i += 1, el = parentOf(el)) { // Plex moves the track of the handle aside, by as much as the whole screen.
+    const r = box(el); if (r.right - r.left > innerWidth * 0.5 && r.left > -2 && r.right < innerWidth + 2) return r; } return null; };
+  const el = findAll(document, '[role=slider],input[type=range]').find((e) => isSeekBar(e, m));
+  return el ? wide(el) : null;
+}
+// The mouse can't touch it, it ends where the bar begins, and it is above the mouse.
+function pictureOver(bar, x) {
+  for (const el of findAll(document, 'img,[style*="background-image"]')) {
+    const r = box(el), w = r.right - r.left, s = getComputedStyle(el);
+    if (w < 60 || w > innerWidth * 0.4 || r.bottom > mid(bar).y + 2 || r.bottom < bar.top - 60 || s.pointerEvents !== 'none') continue;
+    if (x < r.left - 2 || x > r.right + 2) continue;
+    const url = el.currentSrc || el.src || (s.backgroundImage.match(/^url\("(.*)"\)$/) || [])[1];
+    if (url) return url;
+  }
+  return null;
+}
+function endScrub(go) {
+  if (!scrub) return;
+  const { m, to, moved, timer } = scrub;
+  clearTimeout(timer);
+  scrub = null;
+  ui.scrub(null);
+  controlsUntil = 0;
+  setFocus(null);
+  if (go && moved && m === bigVideo()) once('seek', () => jump(m, to));
+}
+// Plex's own bar, when it is selected. Its length is the film's.
+const isSeekBar = (el, m) => { const max = +(el.getAttribute('aria-valuemax') || el.max); return max > 0 && [1, 1000].some((k) => Math.abs(max / k - m.duration) < 2); };
 function skip(sign) {
   if (askPlayer(sign > 0 ? 'nexttrack' : 'previoustrack')) return;
   neutral();
@@ -214,9 +323,17 @@ const keyOf = (el) => (el.getAttribute('href') || '') + '|' + (el.getAttribute('
 const alive = (f) => !!f && f.el.isConnected && isShown(f.el) && area(box(f.el)) > 20;
 
 function items(freeAxis) {
-  const layer = topLayer(ignoredLayers);
+  const layers = openLayers(ignoredLayers);
+  let layer = topLayer(ignoredLayers, layers), beside = [];
+  // Hovering an item can open a second menu next to its own. Then both can be
+  // used, and the one with the ring counts.
+  if (layer && focus && isMenu(layer)) {
+    const top = layer, menus = layers.filter((l) => l === top || (isMenu(l) && !l.contains(top) && !top.contains(l)));
+    layer = menus.find((l) => l.contains(focus.el) && alive(focus)) || top;
+    beside = menus.filter((l) => !l.contains(layer) && !layer.contains(l));
+  }
   const player = !layer && !!bigVideo();
-  return { layer, list: collect({ root: layer || document, freeAxis, from: focus && focus.el, all: !!layer || player }) };
+  return { layer, beside, list: collect({ root: layer || document, freeAxis, from: focus && focus.el, all: !!layer || player }) };
 }
 
 let hoverTimer = 0;
@@ -242,7 +359,7 @@ async function hoverFocus() {
   const b = box(focus.el);
   if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) > 1) { hoverTimer = setTimeout(hoverFocus, 80); return; }
   const p = spot(focus.el);
-  if (p) moveTo(p.x, p.y);
+  if (p) hoverOver(p);
 }
 // Keeps the ring on its target while the page moves underneath.
 let following = 0;
@@ -288,6 +405,27 @@ function startFocus() {
 // The middle of the bottom bar is where every player puts play and pause.
 const playerFirst = (list) => least(list, (c) => { const m = mid(c.rect); return Math.abs(m.x - innerWidth / 2) + Math.abs(m.y - innerHeight) * 1.5; });
 
+// Between menus that are open side by side. Leaving the second one leads back to
+// the item that opened it.
+const openers = new WeakMap(); // second menu -> that item
+function enterMenu(menu, dir) {
+  const list = collect({ root: menu, all: true }), here = focus.el;
+  const next = dir ? pickNext({ el: here, rect: box(here) }, list, dir) : list[0];
+  if (next) { openers.set(menu, here); setFocus(next); }
+  return !!next;
+}
+function leaveMenu({ layer, beside }) {
+  const el = layer && openers.get(layer);
+  if (!el || !isShown(el) || !beside.some((m) => m.contains(el))) return false;
+  setFocus({ el });
+  return true;
+}
+function changeMenu(dir, open) {
+  const el = openers.get(open.layer);
+  if (el && isShown(el) && (dir === 'left') === (mid(box(el)).x < mid(box(focus.el)).x)) return leaveMenu(open);
+  return open.beside.some((m) => enterMenu(m, dir));
+}
+
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 let cameFrom = null; // { el, to, dir }: the opposite direction undoes a step
 let moving = false;
@@ -301,11 +439,12 @@ async function move(dir, repeat) {
     const [at, size, length] = axis === 'x' ? ['scrollLeft', 'clientWidth', 'scrollWidth'] : ['scrollTop', 'clientHeight', 'scrollHeight'];
     for (let round = 0; round < 3; round += 1) {
       if (!alive(focus) && !recover()) return;
-      const { layer, list } = items(axis);
+      const open = items(axis), { layer, list } = open;
       if (layer && !layer.contains(focus.el)) { startFocus(); return; }
       const here = focus.el;
       const undo = cameFrom && cameFrom.to === here && cameFrom.dir === OPPOSITE[dir] && cameFrom.el.isConnected && regionOf(cameFrom.el) !== regionOf(here) && list.find((c) => c.el === cameFrom.el);
       const next = undo ? { ...undo, inBeam: true } : pickNext({ el: here, rect: box(here) }, list, dir);
+      if (!next && axis === 'x' && open.beside.length && changeMenu(dir, open)) return;
       const go = () => { cameFrom = { el: here, to: next.el, dir }; setFocus(next, { repeat }); };
       if (undo) { go(); return; }
       const s = scrollerOf(here, axis);
@@ -394,7 +533,9 @@ async function afterClick() {
   for (const wait of [120, 250, 450]) {
     await sleep(wait);
     if (mine !== clicks) return;
-    const { layer } = items();
+    const { layer, beside } = items();
+    // A second menu, unless this is the second one already.
+    if (beside.length && !openers.has(layer) && enterMenu(beside.at(-1))) return;
     if (layer && (!focus || !layer.contains(focus.el))) { setFocus(null); startFocus(); return; }
     if (isText(activeElement())) { openKeyboard(); return; }
   }
@@ -441,7 +582,8 @@ async function search() {
 async function back() {
   if (sliding) { sliding.blur(); sliding = null; return; }
   const video = bigVideo();
-  const { layer } = items();
+  const open = items(), { layer } = open;
+  if (leaveMenu(open)) return;
   if (layer) {
     const before = fingerprint();
     const ok = await attempt('close', [
@@ -515,7 +657,7 @@ function movePointer(dx, dy) {
   pointer = inside({ x: pointer.x + dx, y: pointer.y + dy });
   ui.pointer(pointer);
   const t = performance.now();
-  if (t - pointerSent > 30) { pointerSent = t; mouse('move', pointer); }
+  if (t - pointerSent > 30 && !aiming) { pointerSent = t; mouse('move', pointer); }
 }
 function wheel(dx, dy) {
   const p = pointerMode ? pointer : alive(focus) ? mid(box(focus.el)) : { x: innerWidth * 0.55, y: innerHeight * 0.6 };
@@ -547,10 +689,15 @@ const IN_LISTS = {
 // Phone commands that are the same as a button.
 const AS_BUTTON = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b', info: 'y', playitem: 'x', search: 'view', tabprev: 'lb', tabnext: 'rb', home: 'l3', pointer: 'r3' };
 
-function press(name, repeat) {
+function press(name, repeat, byStick) {
   lastUsed = performance.now();
   clicks += 1;
   hideMouse(true);
+  if (scrub) {
+    if (name === 'left' || name === 'right') { scrubBy(name === 'left' ? -1 : 1, repeat); return; }
+    endScrub(name === 'a' || name === 'x');
+    if (/^[axb]$/.test(name)) return;
+  }
   if (trackStep !== null && (name === 'lb' || name === 'rb')) { trackStep = name === 'lb' ? -1 : 1; return; }
   if (ui.list.isOpen) { ui.list.button(name); return; }
   if (ui.keyboard.isOpen) { ui.keyboard.button(name); return; }
@@ -565,13 +712,19 @@ function press(name, repeat) {
     if (name === 'a') { once('ok', async () => { await clickAt(pointer.x, pointer.y); await sleep(80); if (field()) openKeyboard(); }); return; }
     if (dir) { setPointerMode(false); } else if (name === 'b') { once(...IN_LISTS.b); return; }
   }
-  if (bigVideo() && !topLayer(ignoredLayers)) { playerPress(name, repeat, dir); return; }
+  if (bigVideo() && !topLayer(ignoredLayers)) { playerPress(name, repeat, dir, byStick); return; }
   if (dir) move(name, repeat);
   else if (IN_LISTS[name]) once(...IN_LISTS[name]);
 }
 
-function playerPress(name, repeat, dir) {
-  const inControls = controlling() && focus;
+function playerPress(name, repeat, dir, byStick) {
+  const inControls = controlling() && focus, m = bigVideo();
+  // Not for live television, which has no length.
+  if ((name === 'left' || name === 'right') && Number.isFinite(m.duration) && (!inControls || isSeekBar(focus.el, m))) {
+    // The stick is easily touched: the first push only shows the bar.
+    scrubBy(name === 'left' ? -1 : 1, repeat, byStick && !repeat);
+    return;
+  }
   // "Skip intro", "Next episode": a button offered while the bar is hidden.
   const offer = !inControls && name === 'a' && offered();
   if (offer) { setFocus(offer, { still: true }); once('ok', async () => { await select(); setFocus(null); }); return; }
@@ -642,12 +795,12 @@ function command(m) {
   if (!m || typeof m !== 'object') return;
   byPad = m.from === 'menu';
   if (m.c === 'config') { for (const k in cfg) if (typeof m[k] === typeof cfg[k]) cfg[k] = m[k]; return; }
-  if (m.c === 'pause') { paused = !!m.on; pads.reset(); if (!paused) { byPad = true; if (focus) { ringWanted = true; follow(); } } else ui.ring(null); return; }
+  if (m.c === 'pause') { endScrub(false); paused = !!m.on; pads.reset(); if (!paused) { byPad = true; if (focus) { ringWanted = true; follow(); } } else ui.ring(null); return; }
   if (Object.hasOwn(AS_BUTTON, m.c)) { press(AS_BUTTON[m.c], !!m.r); return; }
   lastUsed = performance.now();
   if (Object.hasOwn(MEDIA, m.c)) { once(...MEDIA[m.c]); return; }
   switch (m.c) {
-    case 'seekto': { const v = media(); if (v && Number.isFinite(m.to) && v.duration) { if (!askPlayer('seekto', { seekTime: m.to })) v.currentTime = clamp(m.to, 0, v.duration - 1); } break; }
+    case 'seekto': { const v = media(); if (v && Number.isFinite(m.to) && v.duration) once('seek', () => jump(v, clamp(m.to, 0, v.duration - 1))); break; }
     case 'move': if (Number.isFinite(m.dx) && Number.isFinite(m.dy)) { if (!pointerMode) setPointerMode(true); movePointer(m.dx, m.dy); } break;
     case 'click': if (pointerMode) press('a'); break;
     case 'wheel': if (Number.isFinite(m.dy)) wheel(0, m.dy); break;
@@ -668,16 +821,27 @@ function hideMouse(on) {
 // Someone picked up a mouse or used the touchscreen: get out of the way.
 addEventListener('pointerdown', (e) => { if (e.isTrusted && e.pointerType === 'touch') { byPad = false; setFocus(null); if (pointerMode) setPointerMode(false); } }, true);
 
+// Plex's sign-in form is a page inside the page. When a frame that has the focus
+// is removed, the browser gives the focus to nobody, and the controller would do
+// nothing until a click. Only then is it taken back, never from another program.
+let frameInUse = null;
+function hasFocus() {
+  if (!document.hasFocus() && frameInUse && !frameInUse.isConnected) window.focus();
+  if (!document.hasFocus()) return false;
+  frameInUse = document.activeElement?.tagName === 'IFRAME' ? document.activeElement : null;
+  return true;
+}
 const pads = createPads({
-  enabled: () => !paused && document.hasFocus(),
+  enabled: () => !paused && hasFocus(),
   swapAB: () => cfg.swapAB,
   stickIsPointer: () => pointerMode && !ui.keyboard.isOpen && !ui.list.isOpen,
-  onDown(name, repeat) {
+  firmStick: () => !!bigVideo() && !controlling(),
+  onDown(name, repeat, byStick) {
     byPad = true;
     // The user's own choice of buttons. The keyboard and lists keep theirs.
     const to = ui.list.isOpen || ui.keyboard.isOpen ? name : cfg.buttons[name] || name;
     if (to === 'none' || (repeat && !(to in OPPOSITE) && !/^([lr]t|vol.+)$/.test(to))) return;
-    if (Object.hasOwn(MEDIA, to)) command({ c: to, from: 'menu' }); else press(to, repeat);
+    if (Object.hasOwn(MEDIA, to)) command({ c: to, from: 'menu' }); else press(to, repeat, byStick);
   },
   onHold(name) { if (name === 'b') goHome(); },
   onAxes(a) {
@@ -686,7 +850,7 @@ const pads = createPads({
   },
 });
 
-let lastState = '';
+let lastState = '', noField = 0;
 function tick() {
   if (location.href !== place) {
     place = location.href;
@@ -697,12 +861,15 @@ function tick() {
   if (video && controlling() && focus) {
     // Keep Plex's bar awake while it is being used.
     const p = alive(focus) && spot(focus.el);
-    if (p) { wiggle = 1 - wiggle; moveTo(p.x + wiggle, p.y); }
+    if (p) { wiggle = 1 - wiggle; hoverOver({ x: p.x + wiggle, y: p.y }); }
   } else if (video && focus && !topLayer(ignoredLayers)) setFocus(null);
   else if (!video && focus && !alive(focus)) recover();
   const m = media(video);
   const meta = navigator.mediaSession && navigator.mediaSession.metadata;
   const f = field();
+  // The field is gone, such as after signing in: so is the reason for the keyboard.
+  noField = f || !ui.keyboard.isOpen ? 0 : noField + 1;
+  if (noField > 1) ui.keyboard.close();
   const s = {
     t: 'state', player: !!video, media: !!m, playing: !!m && !m.paused,
     title: m ? (meta && meta.title) || document.title.replace(/^[^\p{L}\p{N}]+/u, '') : '', sub: (m && meta && (meta.artist || meta.album)) || '',

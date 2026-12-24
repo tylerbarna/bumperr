@@ -15,6 +15,15 @@ function createOverlay() {
     .toast { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); max-width: 80%; padding: 12px 20px; border-radius: 14px;
       background: rgba(18,20,26,.94); color: #f4f4f6; font-size: 18px; opacity: 0; transition: opacity .18s; text-align: center; }
     .toast.on { opacity: 1; }
+    .scrub { position: absolute; left: 6%; right: 6%; bottom: 7%; padding: 16px 24px 14px; border-radius: 16px; background: rgba(18,20,26,.94); color: #f4f4f6; display: none; }
+    .scrub.on { display: block; }
+    .scrub .times { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; color: #b9bcc7; font-variant-numeric: tabular-nums; }
+    .scrub .times b { font-size: 26px; color: #fff; } .scrub .times b i { margin-left: 12px; font: 17px "Segoe UI", system-ui, sans-serif; color: #ffd27a; }
+    .scrub .bar { position: relative; height: 8px; margin: 12px 0; border-radius: 4px; background: #3a3f4c; }
+    .scrub .bar div { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: #ffd27a; }
+    .scrub .bar i { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: #fff; }
+    .shot { position: absolute; bottom: calc(100% + 14px); width: 300px; height: 169px; border-radius: 10px; border: 3px solid #ffd27a; background: #000; box-shadow: 0 8px 30px #000; overflow: hidden; }
+    .shot img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 18px; background: rgba(14,16,21,.97); color: #f4f4f6; display: none;
       box-shadow: 0 -12px 40px rgba(0,0,0,.6); pointer-events: auto; }
     .sheet.on { display: block; }
@@ -36,7 +45,8 @@ function createOverlay() {
   `);
   root.adoptedStyleSheets = [sheet];
   const make = (cls, parent) => { const e = document.createElement('div'); e.className = cls; (parent || root).appendChild(e); return e; };
-  const ring = make('ring glide'), toastEl = make('toast'), sheetEl = make('sheet'), listEl = make('list'), dot = make('dot');
+  const ring = make('ring glide'), toastEl = make('toast'), sheetEl = make('sheet'), listEl = make('list'), dot = make('dot'), scrubEl = make('scrub');
+  const clock = (s) => { const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 24 24');
   const path = document.createElementNS(NS, 'path');
@@ -66,6 +76,24 @@ function createOverlay() {
       toastEl.classList.add('on');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms);
+    },
+    // Where a jump would go: `at` is now (the white line), `to` the new place.
+    scrub(s) {
+      scrubEl.classList.toggle('on', !!s);
+      if (!s) return;
+      attach();
+      scrubEl.textContent = '';
+      const times = make('times', scrubEl), bar = make('bar', scrubEl), by = Math.round(s.to - s.at);
+      const text = (tag, t, into = times) => { const e = document.createElement(tag); e.textContent = t; into.append(e); return e; };
+      text('span', clock(s.at)); const to = text('b', clock(s.to)); text('span', clock(s.of));
+      if (by) text('i', `${by < 0 ? '−' : '+'}${clock(Math.abs(by))}`, to);
+      make('', bar).style.width = `${s.to / s.of * 100}%`; text('i', '', bar).style.left = `${s.at / s.of * 100}%`;
+      if (s.picture) {
+        const shot = make('shot', scrubEl);
+        shot.append(s.picture);
+        shot.style.left = `clamp(0px, calc(24px + (100% - 48px) * ${s.to / s.of} - 150px), calc(100% - 300px))`;
+      }
+      make('tips', scrubEl).textContent = 'Left and right: choose, hold to go faster   ·   A jump   ·   B cancel';
     },
     keyboard: createKeyboard(sheetEl, make, attach),
     list: createList(listEl, make, attach),

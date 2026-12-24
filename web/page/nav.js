@@ -281,8 +281,8 @@ function findTabs(list) {
   return found;
 }
 
-// Something opened on top of the page (a menu or a dialog), if any.
-function topLayer(ignored) {
+// Everything that is open on top of the page: menus and dialogs.
+function openLayers(ignored) {
   const marked = [...document.querySelectorAll('[aria-modal=true],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],dialog[open]')]
     .filter((el) => !ignored.has(el) && isShown(el) && area(box(el)) > 400);
   // Menus whose items have a role although the menu itself has none.
@@ -306,6 +306,8 @@ function topLayer(ignored) {
       if (covers || (items.length > 2 && area(u) > 8000)) usable.push(k);
     }
   }
-  // The innermost, last drawn one is the one in front.
-  return usable.reduce((a, b) => (!a || a.contains(b) || a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a), null);
+  return usable;
 }
+// The innermost, last drawn one is the one in front.
+const topLayer = (ignored, layers = openLayers(ignored)) => layers.reduce((a, b) => (!a || a.contains(b) || a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a), null);
+const isMenu = (el) => el.matches('[role=menu]') || !!el.querySelector('[role^=menuitem]');

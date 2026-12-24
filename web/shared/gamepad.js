@@ -6,7 +6,7 @@ function createPads(opts) {
   const NAMES = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'menu', 'l3', 'r3', 'up', 'down', 'left', 'right'];
   const REPEATS = new Set(['up', 'down', 'left', 'right', 'lt', 'rt']);
   const FIRST_REPEAT = 380, NEXT_REPEAT = 105, HOLD = 650;
-  const STICK_ON = 0.55, STICK_OFF = 0.35, DEADZONE = 0.18;
+  const STICK_ON = 0.55, STICK_FIRM = 0.8, STICK_OFF = 0.35, DEADZONE = 0.18;
   const now = opts.now || (() => performance.now());
   const pads = new Map(); // index -> { held: Map(name -> {since, next, long}), stick, armed }
   let lastInput = 0, lastPad = 0, timer = 0;
@@ -47,7 +47,8 @@ function createPads(opts) {
     if (!(opts.stickIsPointer && opts.stickIsPointer())) {
       const limit = st.stick ? STICK_OFF : STICK_ON;
       let dir = null;
-      if (Math.max(Math.abs(x), Math.abs(y)) > limit) {
+      const push = Math.max(Math.abs(x), Math.abs(y));
+      if (push > limit && (st.stick || push > STICK_FIRM || !opts.firmStick?.())) {
         dir = Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
       }
       st.stick = dir;
@@ -81,7 +82,7 @@ function createPads(opts) {
         const h = st.held.get(name);
         if (!h) {
           st.held.set(name, { since: t, next: t + FIRST_REPEAT, long: false });
-          opts.onDown(name, false);
+          opts.onDown(name, false, st.stick === name);
         } else if (REPEATS.has(name)) {
           if (t >= h.next) { h.next = t + NEXT_REPEAT; opts.onDown(name, true); }
         } else if (!h.long && t - h.since > HOLD) {
