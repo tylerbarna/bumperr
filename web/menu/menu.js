@@ -123,7 +123,7 @@ const SCREENS = {
   buttons: () => ({ title: 'Buttons', note: Object.keys(state.buttons).length ? 'You changed some of these under Change buttons.' : '', keys: [
     ['h', 'Everywhere'], ['D-pad, left stick', 'Move'], ['A', 'Choose'], ['B', 'Back. Hold for Home'], ['X', 'Play the selected item'], ['Y', 'More options for it'],
     ['LB  RB', 'Previous or next tab'], ['LT  RT', 'Page up or down'], ['Right stick', 'Scroll. Press for a mouse pointer'], ['View', 'Search'], ['Menu', 'This menu'],
-    ['h', 'While watching'], ['A', 'Pause and play. Also “Skip intro” when offered'], ['Left, right', 'Choose a place, hold to go faster. Then A jumps, B cancels'], ['Up, down', 'Show the player’s controls'],
+    ['h', 'While watching'], ['A', 'Pause and play. Also “Skip intro” when offered'], ['Left, right', 'Seek. A jumps, B cancels'], ['Up, down', 'Show the player’s controls'],
     ['LT  RT', 'Back or forward 10 minutes'], ['LB  RB', 'Previous or next episode'], ['Y', 'Subtitles, sound and quality'], ['B', 'Leave the player'],
     ['h', 'On-screen keyboard'], ['X', 'Delete'], ['Y', 'Space'], ['Menu', 'Enter'], ['LB  RB', 'Capitals, symbols']],
     items: [{ label: 'Back', run: () => back() }] }),

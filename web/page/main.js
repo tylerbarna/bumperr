@@ -170,7 +170,7 @@ async function seek(sign, big) {
     () => { m.currentTime = clamp(m.currentTime + (sign > 0 ? 30 : -10), 0, m.duration || 1e9); },
   ], () => (sign > 0 ? m.currentTime > t + 4 : m.currentTime < t - 1 || m.currentTime < 1) || m.seeking || !m.isConnected, 700);
 }
-let jumps = 0;
+let jumps = 0, jumpedAt = -1e9;
 async function jump(m, to) {
   const mine = (jumps += 1);
   await attempt('seekto', [() => askPlayer('seekto', { seekTime: to }), () => { m.currentTime = to; }],
@@ -196,7 +196,7 @@ function scrubBy(sign, repeat, onlyOpen) {
   drawScrub();
   clearTimeout(scrub.timer);
   scrub.moved = scrub.moved || !onlyOpen;
-  scrub.timer = setTimeout(endScrub, 1500, true);
+  scrub.timer = setTimeout(() => { jumpedAt = performance.now(); endScrub(true); }, 2500);
 }
 const drawScrub = () => ui.scrub({ at: scrub.m.currentTime, to: scrub.to, of: scrub.m.duration, picture: scrub.picture });
 // Plex shows a small picture when the mouse is over its own bar, if the server
@@ -718,6 +718,8 @@ function press(name, repeat, byStick) {
 }
 
 function playerPress(name, repeat, dir, byStick) {
+  // Meant to cancel a jump, but just too late: that shouldn't leave the film.
+  if (name === 'b' && performance.now() - jumpedAt < 1000) return;
   const inControls = controlling() && focus, m = bigVideo();
   // Not for live television, which has no length.
   if ((name === 'left' || name === 'right') && Number.isFinite(m.duration) && (!inControls || isSeekBar(focus.el, m))) {

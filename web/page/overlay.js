@@ -93,7 +93,7 @@ function createOverlay() {
         shot.append(s.picture);
         shot.style.left = `clamp(0px, calc(24px + (100% - 48px) * ${s.to / s.of} - 150px), calc(100% - 300px))`;
       }
-      make('tips', scrubEl).textContent = 'Left and right: choose, hold to go faster   ·   A jump   ·   B cancel';
+      make('tips', scrubEl).textContent = 'A jump   ·   B cancel';
     },
     keyboard: createKeyboard(sheetEl, make, attach),
     list: createList(listEl, make, attach),

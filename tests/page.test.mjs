@@ -117,11 +117,12 @@ test('controller engine', { concurrency: 5 }, async (t) => {
       await seq(r, 'right right left right'); await near(100); assert.match(await bar(), /^2:0\d\+0:(19|20)$/); await r.page.screenshot({ path: 'test-results/scrub.png' });
       await r.pad('a'); await near(120); assert.equal(await bar(), null); assert.equal(await v('paused'), false);
       await seq(r, 'left left b'); await near(120); assert.equal(await bar(), null); assert.equal(await v('isConnected'), true, 'B only cancels');
-      await r.pad('left', { after: 2100 }); await near(112); assert.equal(await bar(), null, 'waiting is enough');
+      await r.pad('left', { after: 2900 }); await near(113); assert.equal(await bar(), null, 'waiting is enough');
+      await r.pad('b'); assert.equal(await v('isConnected'), true, 'B a little too late');
       // The stick: a light push does nothing, a firm one shows the bar first.
       const stick = async (x, ms) => { await r.page.evaluate((n) => { window.__pad.axes[0] = n; }, x); await r.page.waitForTimeout(ms); await r.page.evaluate(() => { window.__pad.axes[0] = 0; }); await r.page.waitForTimeout(100); };
       await stick(0.7, 500); assert.equal(await bar(), null);
-      await stick(1, 150); assert.match(await bar(), /^\d:\d\d$/); await r.page.waitForTimeout(1700); await near(114);
+      await stick(1, 150); assert.match(await bar(), /^\d:\d\d$/); await r.page.waitForTimeout(2700); await near(117);
       await stick(1, 1200); await r.pad('a'); assert.ok(await v('currentTime') > 150, 'holding goes on');
       assert.equal(await r.ring(), null, 'nothing over the picture while watching');
       await r.pad('down', { after: 700 }); assert.ok(['pp', 'stop'].includes(await id(r)));
