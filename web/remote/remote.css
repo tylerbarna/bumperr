@@ -3,20 +3,25 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body { background: #101218; color: #f2f3f6; font: 16px/1.35 system-ui, -apple-system, Roboto, sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-#app { min-height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;
+#app { height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;
   padding: calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
 button { min-height: 48px; border: 0; border-radius: 14px; background: var(--key); color: inherit; font: inherit; font-weight: 550; touch-action: none; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 header { display: flex; align-items: center; gap: 9px; }
-#status { flex: 1; color: #c3c7d1; font-size: 15px; }
+#status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c3c7d1; font-size: 15px; }
 #dot { width: 10px; height: 10px; border-radius: 50%; background: #e0a13a; } #dot.on { background: #53c77e; } #dot.off { background: #e2685c; }
-#menu { min-height: 40px; padding: 0 16px; }
+#menu, #layout { min-height: 40px; padding: 0 14px; font-size: 15px; }
+#app[data-level="1"] [data-in]:not([data-in="1"]), #app[data-level="2"] [data-in="3"], #app[data-level="3"] [data-in="2"] { display: none; }
+#app:not([data-level="1"]) [data-in="1"] { display: none; }
+#levels { display: grid; gap: 8px; } #levels button { padding: 9px 14px; text-align: left; border: 2px solid transparent; } #levels button[aria-pressed=true] { border-color: var(--amber); }
+#levels b, #levels span { display: block; } #levels span { color: #a9aebb; font-size: 14px; font-weight: 400; }
 #now, #typing { padding: 12px 14px; border-radius: 16px; background: #191c24; }
 #now strong, #now span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #sub { color: #a9aebb; font-size: 14px; } #sub:empty { display: none; }
 #seek { width: 100%; height: 30px; margin: 4px 0 0; accent-color: var(--amber); touch-action: none; }
 .times { display: flex; justify-content: space-between; color: #a9aebb; font-size: 13px; font-variant-numeric: tabular-nums; }
 #typing { display: flex; flex-wrap: wrap; gap: 8px; } #typing input { flex: 1 1 100%; height: 46px; padding: 0 12px; border: 1px solid #3a4150; border-radius: 11px; background: #0d0f14; color: inherit; font-size: 17px; user-select: text; -webkit-user-select: text; } #typing button { flex: 1; }
-#pad { position: relative; width: min(74vw, 38vh, 300px); aspect-ratio: 1; margin: 2px auto; border-radius: 50%; background: var(--key); overflow: hidden; flex: none; }
+/* As large as the other parts leave room for. */
+#pad { position: relative; height: min(74vw, 300px); min-height: 150px; aspect-ratio: 1; margin: 2px auto; border-radius: 50%; background: var(--key); overflow: hidden; flex: 0 1 auto; }
 #pad .d { position: absolute; inset: 0; border-radius: 0; background: none; }
 #pad .up { clip-path: polygon(0 0, 100% 0, 50% 50%); } #pad .down { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
 #pad .left { clip-path: polygon(0 0, 0 100%, 50% 50%); } #pad .right { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
@@ -25,15 +30,18 @@ header { display: flex; align-items: center; gap: 9px; }
 #pad .up::after { left: calc(50% - 7px); top: 9%; transform: rotate(-45deg); } #pad .down::after { left: calc(50% - 7px); bottom: 9%; transform: rotate(135deg); }
 #pad .left::after { top: calc(50% - 7px); left: 9%; transform: rotate(-135deg); } #pad .right::after { top: calc(50% - 7px); right: 9%; transform: rotate(45deg); }
 #pad .ok { position: absolute; inset: 31%; min-height: 0; border-radius: 50%; background: #323845; font-size: 20px; box-shadow: 0 0 0 7px #101218; } #pad .ok.press { background: #4b5467; }
-#touch { height: min(74vw, 38vh, 300px); border-radius: 20px; background: var(--key); display: grid; place-items: center; touch-action: none; } #touch p { padding: 0 30px; color: #8f95a3; text-align: center; font-size: 14px; pointer-events: none; }
+#touch { height: min(74vw, 300px); min-height: 150px; flex: 0 1 auto; border-radius: 20px; background: var(--key); display: grid; place-items: center; touch-action: none; } #touch p { padding: 0 30px; color: #8f95a3; text-align: center; font-size: 14px; pointer-events: none; }
 .row { display: flex; gap: 8px; } .row button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 15px; }
 .play button { font-size: 18px; } #pp { flex-grow: 1.6; background: var(--amber); color: #1a1408; font-size: 24px; } #pp.press { background: #ffe0a3; }
 .press { background: var(--press); } #mode[aria-pressed=true], #mute[aria-pressed=true] { color: var(--amber); }
 #tip { margin: 0; color: #a9aebb; font-size: 14px; text-align: center; }
+@media (max-width: 350px) { .row { gap: 6px; } .row button { padding: 0 2px; font-size: 14px; } }
+/* Fewer buttons, so larger ones. */
+#app[data-level="1"] #pad { height: min(84vw, 360px); } #app[data-level="1"] .row button { min-height: 66px; font-size: 19px; } #app[data-level="1"] #pp { font-size: 30px; }
 /* Make room while there is something to type. */
 #typing:not([hidden]) ~ .extra { display: none; }
 @media (orientation: landscape) and (max-height: 520px) {
-  #app { max-width: none; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 8px 20px; } header { grid-column: 1 / -1; }
-  #pad, #touch { grid-row: 2 / span 5; grid-column: 1; width: min(42vw, 72vh); height: min(42vw, 72vh); } #touch { width: 100%; } .row, #now, #typing, #tip { grid-column: 2; } .row button { min-height: 42px; } .extra { display: none; }
+  #app { height: auto; min-height: 100%; max-width: none; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 8px 20px; } header { grid-column: 1 / -1; }
+  #pad, #touch { grid-row: 2 / span 5; grid-column: 1; width: min(42vw, 72vh); height: min(42vw, 72vh); } #touch { width: 100%; } .row, #now, #typing, #tip { grid-column: 2; } #levels { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); } #app[data-level="1"] #pad { height: min(42vw, 72vh); } #app[data-level="1"] .row button { min-height: 56px; } .row button { min-height: 42px; } .extra { display: none; }
   #now:has(~ #typing:not([hidden])) { display: none; }
 }

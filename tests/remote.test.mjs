@@ -80,6 +80,38 @@ test('phone remote', async (t) => {
       await page.evaluate(() => { const e = document.querySelector('#seek'); e.value = 1200; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
       await wait((l) => l === '{"c":"seekto","to":1200.0}');
     });
+    await t.test('simple, standard and full', async () => {
+      const shown = (p) => p.evaluate(() => [...document.querySelectorAll('#app button')].filter((b) => b.checkVisibility()).map((b) => b.dataset.c || b.id));
+      const choose = async (p, name) => { await p.tap('#layout'); await p.tap(`#levels button:has-text("${name}")`); assert.ok(await p.isHidden('#levels')); return shown(p); };
+      tell(`state ${JSON.stringify({ player: true, media: true, playing: true, title: 'A Film You Like', sub: '', at: 65, of: 3700, vol: 50, muted: false, field: false, secret: false, pointer: false })}`);
+      await page.waitForSelector('#typing', { state: 'hidden' });
+      const standard = await shown(page); assert.ok(standard.includes('info') && standard.includes('rew') && !standard.includes('mode') && !standard.includes('tabnext'));
+      assert.equal(await page.textContent('[data-c=info][data-in="2"]'), 'Subtitles');
+      const all = await choose(page, 'Full');
+      assert.deepEqual(['up', 'ok', 'back', 'home', 'search', 'mode', 'tabprev', 'playitem', 'info', 'tabnext', 'prev', 'rew', 'playpause', 'fwd', 'next', 'voldown', 'mute', 'volup', 'stop', 'menu'].filter((c) => !all.includes(c)), []);
+      assert.equal(new Set(all).size, all.length, 'nothing twice');
+      await page.tap('#mode'); assert.ok(await page.isVisible('#touch'));
+      assert.deepEqual((await choose(page, 'Simple')).sort(), ['back', 'down', 'home', 'layout', 'left', 'ok', 'playpause', 'right', 'up', 'voldown', 'volup']);
+      // Every layout fits on small and large phones, with a film on.
+      for (const [name, file] of [['Simple', 'simple'], ['Standard', 'standard'], ['Full', 'full']]) {
+        for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }]) {
+          await page.setViewportSize(size); await choose(page, name);
+          assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#app button')].filter((b) => b.checkVisibility() && (b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > innerWidth)).map((b) => b.textContent)), [], `${name} ${size.width}`);
+          const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight); if (size.height > 600) assert.ok(over <= 0, `${name} is ${over} too high for ${size.height}`);
+        }
+        await page.setViewportSize({ width: 844, height: 390 }); await page.screenshot({ path: `test-results/phone-wide-${file}.png` });
+        await page.setViewportSize({ width: 390, height: 664 }); await page.screenshot({ path: `test-results/phone-${file}.png` });
+      }
+      // It is kept: here, and in a home screen icon on an iPhone, which has only the address.
+      await choose(page, 'Simple'); await page.reload(); await page.waitForSelector('#dot.on'); assert.ok(!(await shown(page)).includes('search'));
+      const icon = await phone(new URL(page.url()).search + new URL(page.url()).hash); await icon.waitForSelector('#dot.on'); assert.ok(!(await shown(icon)).includes('search'));
+      // A change made in the icon is stronger than its old address.
+      const was = icon.url(); await choose(icon, 'Full'); await icon.goto('about:blank'); await icon.goto(was); await icon.waitForSelector('#dot.on'); assert.ok((await shown(icon)).includes('tabnext'));
+      await icon.context().close();
+      await page.tap('#layout'); await page.screenshot({ path: 'test-results/phone-layout.png' }); await page.tap('#levels button:has-text("Full")');
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.deepEqual(page.problems, []);
+    });
     await t.test('touchpad moves, clicks', async () => {
       await page.tap('#mode');
       const b = await page.locator('#touch').boundingBox();
@@ -129,8 +161,9 @@ test('finding the handheld again', async (t) => {
   const says = (p, what) => p.waitForFunction((w) => new RegExp(w).test(document.querySelector('#tip').textContent), what, { timeout: 20000 });
   try {
     await t.test('moves to the name in a normal tab, with its own key', async () => {
-      const code = await ally.pair(), p = await open(browser, `${ally.url}#${code}`);
-      await p.waitForURL(`${named}#*`); await on(p);
+      const code = await ally.pair(), p = await open(browser, `${ally.url}?1#${code}`);
+      await p.waitForURL((u) => u.href.startsWith(named)); await on(p);
+      assert.equal(new URL(p.url()).search, '?1', 'keeps the layout');
       assert.notEqual(new URL(p.url()).hash, `#${code}`);
       await pause(500); assert.ok(p.url().startsWith(named), 'stays there');
       assert.deepEqual(p.problems, []);
@@ -140,7 +173,7 @@ test('finding the handheld again', async (t) => {
       const p = await open(browser, `${ally.url}#${await ally.pair()}`, { before: (q) => q.addInitScript(() => addEventListener('DOMContentLoaded', () => dispatchEvent(new Event('pointerdown')))) });
       await on(p); await pause(3500); assert.ok(p.url().startsWith(ally.url));
       await p.evaluate(() => dispatchEvent(new Event('pointerup')));
-      await p.waitForURL(`${named}#*`, { timeout: 8000 }); await on(p);
+      await p.waitForURL((u) => u.href.startsWith(named), { timeout: 8000 }); await on(p);
       await p.context().close();
     });
     await t.test('doesn\'t move if the name is someone else, or an impostor', async () => {

@@ -20,11 +20,24 @@ A phone stays paired until you remove it, also after you close the page or resta
 
 Right after connecting, the address in the browser may change from a number to your handheld's name, such as `my-ally.local`. That happens if your phone can find the handheld by name. An icon made then keeps working if the router gives the handheld another number.
 
+## Choose a layout
+
+**Layout** at the top changes how many buttons there are. Each phone keeps its own choice.
+
+| Layout | What it has |
+| :--- | :--- |
+| Simple | A large D-pad, Back, Home, play and volume. Good for guests and children |
+| Standard | Also search, subtitles, skipping back and forward, mute, stop and the app's menu |
+| Full | Also the touchpad, tabs, playing an item right away, and previous and next episode |
+
+A new phone starts with Standard. What is playing, and a field to type in, appear in every layout when they're needed.
+
 ## Use it
 
-- **Touchpad** changes the D-pad into a touchpad for a mouse pointer. Tap to click, and use two fingers to scroll.
+- **Touchpad** (Full) changes the D-pad into a touchpad for a mouse pointer. Tap to click, and use two fingers to scroll.
 - **Type here** appears when a text field is selected on the handheld.
-- **Play item** and **Options** are the X and Y buttons: play the selected item, or open its menu.
+- **Options** opens the menu of the selected item. While you watch, it is called **Subtitles** and opens those.
+- **Play item** (Full) plays the selected item right away.
 
 ## Remove a phone
 

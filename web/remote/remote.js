@@ -58,6 +58,21 @@ function dial(host, pair, { ready, news, over }) {
   return l;
 }
 
+// How many buttons to show. Chosen on each phone. It is in the address as well,
+// for the same reason as the key.
+let level = [store.get('level'), location.search.slice(1)].find((l) => /^[123]$/.test(l)) || '2';
+function layout(to) {
+  level = to;
+  $('app').dataset.level = to;
+  for (const b of $('levels').children) b.setAttribute('aria-pressed', b.dataset.to === to);
+  if (to !== '3' && !$('touch').hidden) $('mode').click();
+  history.replaceState(null, '', `?${to}${location.hash}`);
+}
+const choosing = (on) => { $('levels').hidden = !on; $('layout').setAttribute('aria-expanded', on); };
+$('layout').onclick = () => choosing($('levels').hidden);
+for (const b of $('levels').children) b.onclick = () => { store.set('level', b.dataset.to); layout(b.dataset.to); choosing(false); };
+layout(level);
+
 // Where the handheld can be found, as it said itself when they last spoke.
 let known = {};
 try { known = JSON.parse(store.get('at')) || {}; } catch (e) { /* never spoke */ }
@@ -96,7 +111,7 @@ function connect() {
         // After pairing we get our own key; the one from the code has expired.
         const raw = m.secret || pair.raw;
         store.set('pair', raw);
-        if (location.hash.slice(1) !== raw) history.replaceState(null, '', `#${raw}`);
+        if (location.hash.slice(1) !== raw) history.replaceState(null, '', `${location.search}#${raw}`);
         known = { id: raw.split('.')[0], at: m.at || [] };
         store.set('at', JSON.stringify(known));
         status('on', m.name ? `Connected to ${m.name}` : 'Connected');
@@ -146,7 +161,7 @@ addEventListener('hashchange', () => { const old = link; link = null; good = '';
 // other addresses in a window on top.
 let stay = saved || !isNumber(location.hostname), mover = 0, held = false, touched = -3000;
 for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'input']) addEventListener(n, () => { held = n === 'pointerdown'; touched = performance.now(); }, true);
-const busy = () => held || performance.now() - touched < 3000 || document.hidden || !$('touch').hidden || $('text').value || document.activeElement === $('text');
+const busy = () => held || !$('levels').hidden || performance.now() - touched < 3000 || document.hidden || !$('touch').hidden || $('text').value || document.activeElement === $('text');
 function settle() {
   clearTimeout(mover);
   const pair = secret(), name = known.at.find((a) => a.endsWith('.local'));
@@ -156,7 +171,7 @@ function settle() {
   const probe = dial(name, pair, {
     ready: () => {
       probe.end();
-      if (!busy()) { location.replace(`http://${name}:${location.port}/#${pair.raw}`); return; }
+      if (!busy()) { location.replace(`http://${name}:${location.port}/?${level}#${pair.raw}`); return; }
       stay = false;
       mover = setTimeout(settle, 3000);
     },
@@ -176,6 +191,7 @@ function show(s) {
   if (!seeking) { $('seek').value = s.at; $('at').textContent = clock(s.at); }
   $('of').textContent = s.of ? clock(s.of) : 'Live';
   $('mute').setAttribute('aria-pressed', s.muted);
+  for (const b of document.querySelectorAll('[data-c=info]')) b.textContent = s.player ? 'Subtitles' : 'Options';
   const was = !$('typing').hidden;
   $('typing').hidden = !s.field;
   $('text').type = s.secret ? 'password' : 'text';
