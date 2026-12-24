@@ -1,4 +1,4 @@
-//! Plex for Handhelds (Unofficial): Plex's own web app in a full-screen
+//! Bumperr: Plex's own web app in a full-screen
 //! window, with controller support and a phone remote added.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -67,7 +67,7 @@ struct App {
 
 fn main() {
     #[cfg(debug_assertions)]
-    if std::env::var_os("PFH_REMOTE_ONLY").is_some() {
+    if std::env::var_os("BUMPERR_REMOTE_ONLY").is_some() {
         return remote_only();
     }
     if !system::first_instance() {
@@ -248,7 +248,7 @@ impl App {
 
     /// `json` always comes from our own serialiser or is a constant.
     fn tell_page(&self, json: &str) {
-        let _ = self.page.evaluate_script(&format!("window.__pfh&&window.__pfh.command({json})"));
+        let _ = self.page.evaluate_script(&format!("window.__bumperr&&window.__bumperr.command({json})"));
     }
 
     fn on_page(&mut self, from: &str, body: &str) {
@@ -337,7 +337,7 @@ impl App {
         }
         let p = self.proxy.clone();
         let b = WebViewBuilder::new_with_web_context(&mut self.context)
-            .with_custom_protocol("pfh".into(), |_, r| {
+            .with_custom_protocol("bumperr".into(), |_, r| {
                 let (status, kind, body) = match assets::menu(r.uri().path()) {
                     Some((k, b)) => (200, k, b),
                     None => (404, "text/plain", &b""[..]),
@@ -349,12 +349,12 @@ impl App {
                     .body(body.into())
                     .unwrap()
             })
-            .with_url("pfh://localhost/")
+            .with_url("bumperr://localhost/")
             .with_ipc_handler(move |r: Request<String>| {
                 let _ = p.send_event(Ev::Menu(r.into_body()));
             })
             .with_navigation_handler(|url| {
-                url.starts_with("pfh://localhost/") || url.starts_with("http://pfh.localhost/")
+                url.starts_with("bumperr://localhost/") || url.starts_with("http://bumperr.localhost/")
             })
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_devtools(cfg!(debug_assertions))

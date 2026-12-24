@@ -73,7 +73,7 @@ export async function start(url, { channel = process.env.BROWSER_CHANNEL || 'chr
       return { ...b, id: el?.id || '', text: (el?.getAttribute('aria-label') || el?.textContent || el?.tagName || '?').trim().slice(0, 40), tag: el?.tagName };
     }),
     sheet: () => page.evaluate(() => ({ keys: !!window.__ui?.querySelector('.sheet.on'), list: !!window.__ui?.querySelector('.list.on'), toast: window.__ui?.querySelector('.toast.on')?.textContent || '' })),
-    cmd: (c) => page.evaluate((m) => window.__pfh.command(m), c),
+    cmd: (c) => page.evaluate((m) => window.__bumperr.command(m), c),
   };
   return rig;
 }

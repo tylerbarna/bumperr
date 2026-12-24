@@ -52,7 +52,7 @@ cargo install cargo-zigbuild
 scripts/package.sh
 ```
 
-The result is `dist/Plex-for-Handhelds-Setup.exe`.
+The result is `dist/Bumperr-Setup.exe`.
 
 ## Change something
 
@@ -66,9 +66,9 @@ The result is `dist/Plex-for-Handhelds-Setup.exe`.
 A second profile keeps your own sign-in out of tests, and a debugging port lets you look inside. In a Command Prompt on the handheld:
 
 ```bat
-set PFH_DATA=%TEMP%\pfh-test
+set BUMPERR_DATA=%TEMP%\bumperr-test
 set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333
-"%LOCALAPPDATA%\Programs\PlexForHandhelds\plex-for-handhelds.exe"
+"%LOCALAPPDATA%\Programs\Bumperr\bumperr.exe"
 ```
 
 Then open `edge://inspect` in Edge on the same device. Anyone who can reach that port controls the page, so close the app when you're done.

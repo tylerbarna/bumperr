@@ -10,12 +10,12 @@ FILETYPE 1
   {
     BLOCK "040904b0"
     {
-      VALUE "FileDescription", "Plex for Handhelds (Unofficial)\0"
-      VALUE "ProductName", "Plex for Handhelds (Unofficial)\0"
+      VALUE "FileDescription", "Bumperr\0"
+      VALUE "ProductName", "Bumperr\0"
       VALUE "FileVersion", "0.1.0\0"
       VALUE "ProductVersion", "0.1.0\0"
       VALUE "LegalCopyright", "MIT License. Not made by or connected to Plex Inc.\0"
-      VALUE "OriginalFilename", "plex-for-handhelds.exe\0"
+      VALUE "OriginalFilename", "bumperr.exe\0"
     }
   }
   BLOCK "VarFileInfo"

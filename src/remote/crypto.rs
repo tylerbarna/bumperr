@@ -92,7 +92,7 @@ fn unprotect(b: &[u8]) -> Option<Vec<u8>> {
     Some(b.to_vec())
 }
 
-fn derive(label: &[u8; 8], key: &Key, server: &[u8; 16], client: &[u8; 16]) -> XSalsa20Poly1305 {
+fn derive(label: &[u8; 12], key: &Key, server: &[u8; 16], client: &[u8; 16]) -> XSalsa20Poly1305 {
     let mut h = Sha512::new();
     h.update(label);
     h.update(key);
@@ -118,8 +118,8 @@ fn nonce(n: u64) -> [u8; 24] {
 impl Session {
     pub fn new(key: &Key, server: &[u8; 16], client: &[u8; 16]) -> Self {
         Self {
-            incoming: derive(b"pfh1 c2s", key, server, client),
-            outgoing: derive(b"pfh1 s2c", key, server, client),
+            incoming: derive(b"bumperr1 c2s", key, server, client),
+            outgoing: derive(b"bumperr1 s2c", key, server, client),
             received: 0,
             sent: 0,
         }

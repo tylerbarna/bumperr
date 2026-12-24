@@ -1,7 +1,7 @@
 //! The few things that need Windows itself. Elsewhere they do nothing, so the
 //! app can be built and tried on other systems.
 
-pub const TITLE: &str = "Plex for Handhelds (Unofficial)";
+pub const TITLE: &str = "Bumperr for Plex (Unofficial)";
 
 #[cfg(windows)]
 mod imp {
@@ -20,7 +20,7 @@ mod imp {
     pub fn first_instance() -> bool {
         unsafe {
             // Kept open until the program ends.
-            let _ = CreateMutexW(None, false, w!("Local\\PlexForHandhelds"));
+            let _ = CreateMutexW(None, false, w!("Local\\Bumperr"));
             if GetLastError() != ERROR_ALREADY_EXISTS {
                 return true;
             }

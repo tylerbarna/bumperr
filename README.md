@@ -1,6 +1,6 @@
-# Plex for Handhelds (Unofficial)
+# Bumperr
 
-Use Plex on a Windows gaming handheld with the controller, or with your phone as a remote.
+Use Plex on a Windows gaming handheld with the controller, or with your phone as a remote. **Bumperr is an unofficial app for Plex**, named after the bumper buttons on a controller and the short clips between TV programs.
 
 It opens Plex's own web app full screen and adds what's missing: controller support, an on-screen keyboard and a phone remote. It was made for the ASUS ROG Ally and should work on any handheld or PC with Windows 10 or 11.
 
@@ -25,9 +25,9 @@ This is a first version. On a ROG Ally, the installer, navigation, playback, sig
 
 ## Install
 
-1. Download `Plex-for-Handhelds-Setup.exe` from this project's **Releases** page, or [build it yourself](CONTRIBUTING.md#build-the-installer).
+1. Download `Bumperr-Setup.exe` from this project's **Releases** page, or [build it yourself](CONTRIBUTING.md#build-the-installer).
 2. Open it on the handheld. It needs no administrator rights. Windows may warn you that the publisher is unknown, because the app isn't signed: choose **More info**, then **Run anyway**.
-3. Open **Plex for Handhelds (Unofficial)** from the Start menu.
+3. Open **Bumperr** from the Start menu.
 4. In Plex, choose **Sign In**, then **Continue with Email**. Google and Apple open a separate window that needs the touchscreen, and Google often refuses to work inside other apps. If you normally use one of those, choose **Forgot?** on the email page to set a password for the same account.
 5. If Plex asks for a user every time, turn on **Automatically Sign In** in Plex under **Settings › General**.
 

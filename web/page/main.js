@@ -21,8 +21,8 @@ try {
   };
 } catch (e) { /* not available */ }
 
-const cfg = Object.assign({ swapAB: false, hover: true }, window.__PFH_CONFIG__ || {});
-try { delete window.__PFH_CONFIG__; } catch (e) { /* fine */ }
+const cfg = Object.assign({ swapAB: false, hover: true }, window.__BUMPERR_CONFIG__ || {});
+try { delete window.__BUMPERR_CONFIG__; } catch (e) { /* fine */ }
 
 const ui = createOverlay();
 const ignoredLayers = new WeakSet();
@@ -682,7 +682,7 @@ async function settle() {
   }
 }
 
-Object.defineProperty(window, '__pfh', { value: Object.freeze({ command }), enumerable: false });
+Object.defineProperty(window, '__bumperr', { value: Object.freeze({ command }), enumerable: false });
 pads.start();
 setInterval(tick, 1000 / 2);
 document.addEventListener('DOMContentLoaded', () => ui.attach());

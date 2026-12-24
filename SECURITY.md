@@ -12,7 +12,7 @@ The app has no account, no tracking and no server of its own. It connects to:
 - the sign-in page of Google, Apple or Facebook, if you choose to use it
 - phones you added, on your home network
 
-Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\PlexForHandhelds\Profile`, as in a browser. The app never reads it.
+Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\Bumperr\Profile`, as in a browser. The app never reads it.
 
 ## What Plex's page can and can't do
 

@@ -31,5 +31,5 @@ On the handheld: **Menu › Phone remote**, then choose the phone. It is disconn
 1. Is the app open on the handheld, and is the remote turned on?
 2. Are both on the same Wi-Fi? Turn off mobile data or a VPN on the phone to be sure.
 3. Is the handheld's Wi-Fi set to **Private**? In Windows: **Settings › Network & internet › Wi-Fi › your network**.
-4. Did you close or decline Windows' question about network access? Windows then blocks the app. Open **Windows Security › Firewall & network protection › Allow an app through firewall**, choose **Change settings**, and tick **Private** for **plex-for-handhelds.exe**.
+4. Did you close or decline Windows' question about network access? Windows then blocks the app. Open **Windows Security › Firewall & network protection › Allow an app through firewall**, choose **Change settings**, and tick **Private** for **bumperr.exe**.
 5. **It worked before and then stopped:** the router may have given the handheld another number. Add the phone again, or reserve an address for the handheld in your router. You can also set **Address in the code** to **Name**. That survives such changes, but not every phone can find a device by name.

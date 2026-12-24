@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 
 test('phone remote', async (t) => {
-  const app = spawn(fileURLToPath(new URL(`../target/debug/plex-for-handhelds${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url)), { env: { ...process.env, PFH_REMOTE_ONLY: '1' } });
+  const app = spawn(fileURLToPath(new URL(`../target/debug/bumperr${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url)), { env: { ...process.env, BUMPERR_REMOTE_ONLY: '1' } });
   const lines = [];
   createInterface({ input: app.stdout }).on('line', (l) => lines.push(l));
   const wait = async (f, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const l = lines.find(f); if (l) return l; await new Promise((r) => setTimeout(r, 20)); } throw new Error(`nothing matched; got ${lines.slice(-5)}`); };

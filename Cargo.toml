@@ -1,9 +1,9 @@
 [package]
-name = "plex-for-handhelds"
+name = "bumperr"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Unofficial full-screen Plex Web wrapper for Windows handhelds, with controller navigation and a phone remote"
+description = "Bumperr: an unofficial full-screen Plex Web wrapper for Windows handhelds, with controller navigation and a phone remote"
 build = "build.rs"
 
 [dependencies]

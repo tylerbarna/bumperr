@@ -47,7 +47,7 @@ pub fn folder() -> PathBuf {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(std::env::temp_dir);
     // The tests use a folder of their own, never the user's.
-    std::env::var_os("PFH_DATA").map(PathBuf::from).unwrap_or_else(|| base.join("PlexForHandhelds"))
+    std::env::var_os("BUMPERR_DATA").map(PathBuf::from).unwrap_or_else(|| base.join("Bumperr"))
 }
 
 impl Settings {

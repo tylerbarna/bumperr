@@ -15,7 +15,7 @@ while todo:
     todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])
              and not any("proc-macro" in t["kind"] for t in packages[d["pkg"]]["targets"])]
 seen.discard(meta["resolve"]["root"])
-out = ["# Third-party notices", "", "Plex for Handhelds (Unofficial) is under the MIT License. It contains these open source parts.", "",
+out = ["# Third-party notices", "", "Bumperr is under the MIT License. It contains these open source parts.", "",
        "## Phone remote page", "", "[TweetNaCl.js](https://github.com/dchest/tweetnacl-js) 1.0.3, public domain (Unlicense).", "",
        "## Microsoft Edge WebView2 loader (WebView2Loader.dll)", "", "```text", """Copyright (C) Microsoft Corporation. All rights reserved.
 
@@ -46,7 +46,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""", "```", "",
        "## Windows program", "", "| Part | Version | License |", "| :--- | :--- | :--- |"]
 texts = {}
-for p in sorted((packages[i] for i in seen), key=lambda p: p["name"]):
+for p in sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["version"])):
     out.append(f"| [{p['name']}]({p['repository'] or 'https://crates.io/crates/' + p['name']}) | {p['version']} | {p['license']} |")
     folder = pathlib.Path(p["manifest_path"]).parent
     for f in sorted(folder.glob("*")):

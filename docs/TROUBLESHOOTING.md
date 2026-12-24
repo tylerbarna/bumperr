@@ -28,6 +28,6 @@ In the player, press down, open the settings and choose a lower quality. If the 
 It needs Microsoft Edge WebView2, which is part of Windows 11. On Windows 10, [get it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/consumer/).
 
 **Start over.**
-Close the app and delete the folder `%LOCALAPPDATA%\PlexForHandhelds`. This removes your Plex sign-in, the app's settings and the paired phones from this device. Nothing on your Plex server changes.
+Close the app and delete the folder `%LOCALAPPDATA%\Bumperr`. This removes your Plex sign-in, the app's settings and the paired phones from this device. Nothing on your Plex server changes.
 
 For the phone remote, see [Phone remote](PHONE_REMOTE.md#it-doesnt-connect).

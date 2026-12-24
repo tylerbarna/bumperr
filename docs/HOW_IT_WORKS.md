@@ -4,7 +4,7 @@
 flowchart LR
   pad[Controllers] -->|Gamepad API| engine
   phone[Phone browser] <-->|encrypted WebSocket| server
-  subgraph app[Plex for Handhelds]
+  subgraph app[Bumperr]
     server[Remote server] --> shell[Window and rules]
     shell -->|commands| engine
     menu[App menu, separate web view] <--> shell

@@ -6,9 +6,9 @@ Unicode true
 !include x64.nsh
 !include WinVer.nsh
 
-!define NAME "Plex for Handhelds (Unofficial)"
-!define TITLE "Plex for Handhelds (Unofficial)"
-!define ID "PlexForHandhelds"
+!define NAME "Bumperr"
+!define TITLE "Bumperr for Plex (Unofficial)"
+!define ID "Bumperr"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ID}"
 
 Name "${NAME}"
@@ -26,10 +26,10 @@ VIAddVersionKey LegalCopyright "MIT License"
 !define MUI_ICON "..\assets\icon.ico"
 !define MUI_UNICON "..\assets\icon.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "This installs ${NAME} for you. No administrator rights are needed.$\r$\n$\r$\nIt shows Plex's own web app full screen and adds controller support. It is not made by or connected to Plex Inc."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${NAME} for you. No administrator rights are needed.$\r$\n$\r$\nBumperr is an unofficial app that shows Plex's own web app full screen and adds controller support. It is not made by or connected to Plex Inc."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\plex-for-handhelds.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\bumperr.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Open it now"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -70,21 +70,21 @@ Section
   ; reporting success with the old version in place.
   again:
   ClearErrors
-  Delete "$INSTDIR\plex-for-handhelds.exe"
+  Delete "$INSTDIR\bumperr.exe"
   ${If} ${Errors}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still open. Close it, then try again." /SD IDCANCEL IDRETRY again
     SetErrorLevel 2
     Abort "Not installed: the app is still open."
   ${EndIf}
-  File "/oname=plex-for-handhelds.exe" "${EXE}"
+  File "/oname=bumperr.exe" "${EXE}"
   File "/oname=WebView2Loader.dll" "${LOADER}"
   File "/oname=License.txt" "..\LICENSE"
   File "/oname=Third-party notices.txt" "..\THIRD_PARTY_NOTICES.md"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\plex-for-handhelds.exe"
+  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\bumperr.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\plex-for-handhelds.exe"
+  WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\bumperr.exe"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "${NAME}"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -108,7 +108,7 @@ SectionEnd
 Section "Uninstall"
   Call un.CloseApp
   Delete "$SMPROGRAMS\${NAME}.lnk"
-  Delete "$INSTDIR\plex-for-handhelds.exe"
+  Delete "$INSTDIR\bumperr.exe"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\License.txt"
   Delete "$INSTDIR\Third-party notices.txt"
@@ -116,6 +116,6 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNKEY}"
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also remove your Plex sign-in, settings and paired phones from this device?" /SD IDNO IDNO keep
-    RMDir /r "$LOCALAPPDATA\PlexForHandhelds"
+    RMDir /r "$LOCALAPPDATA\Bumperr"
   keep:
 SectionEnd

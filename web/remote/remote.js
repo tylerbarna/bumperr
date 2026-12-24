@@ -41,7 +41,7 @@ function connect() {
       if (m.no) { refused = true; return; }
       if (link || m.v !== 1) return;
       const s = b64.from(m.n), c = nacl.randomBytes(16);
-      link = { send: derive('pfh1 c2s', pair.key, s, c), read: derive('pfh1 s2c', pair.key, s, c), sent: 0, got: 0, ready: false };
+      link = { send: derive('bumperr1 c2s', pair.key, s, c), read: derive('bumperr1 s2c', pair.key, s, c), sent: 0, got: 0, ready: false };
       const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad|Macintosh/.test(navigator.userAgent) ? 'iPad or Mac' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Browser';
       const hello = { v: 1, id: pair.id, n: b64.to(c), m: b64.to(seal({ name })) };
       sock.send(JSON.stringify(hello));
@@ -76,7 +76,7 @@ function connect() {
     }
     status('off', 'Not connected');
     if (document.hidden) return;
-    tip('Is Plex for Handhelds open, and is the phone on the same Wi-Fi?');
+    tip('Is Bumperr open, and is the phone on the same Wi-Fi?');
     timer = setTimeout(connect, wait);
     wait = Math.min(8000, wait * 1.7);
   };
