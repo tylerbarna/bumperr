@@ -102,6 +102,36 @@ test('controller engine', { concurrency: 5 }, async (t) => {
       assert.equal(await r.page.evaluate(() => !!document.querySelector('video')), false, 'leaves although shortcuts are blocked');
       assert.equal(r.log.state.player, false);
     }),
+    it('Y opens the subtitles, LB and RB the other choices', '#!/item/x', {}, async (r, ev) => {
+      const panel = () => r.page.evaluate(() => !!document.querySelector('#panel'));
+      await r.pad('down'); await r.pad('a', { after: 900 }); await r.page.evaluate(() => { window.likePlex = true; });
+      await r.pad('y', { after: 1800 }); assert.equal(await id(r), 'subtitlesStream0');
+      await seq(r, 'down a'); await r.page.waitForTimeout(1500);
+      assert.equal((await ev()).at(-1), 'subtitlesStream English'); assert.equal(await panel(), false, 'closes the panel again'); assert.equal(await r.ring(), null);
+      await r.pad('y', { after: 1800 }); await r.pad('rb', { after: 1200 }); assert.equal(await id(r), 'audioStream0');
+      await r.pad('b', { after: 2000 }); assert.equal(await panel(), false);
+      assert.equal(await r.page.evaluate(() => window.video.paused), false, 'the film goes on');
+      await r.pad('a'); assert.equal(await r.page.evaluate(() => window.video.paused), true, 'and the buttons do what they did');
+      // An ordinary drop-down instead.
+      await r.page.evaluate(() => { window.likePlex = false; }); await r.pad('y', { after: 1800 }); assert.equal((await r.sheet()).list, true);
+      await seq(r, 'down a'); await r.page.waitForTimeout(1200); assert.ok((await ev()).includes('subs English')); assert.equal(await panel(), false);
+    }),
+    it('redesign: Y shows the controls if the choices can’t be found', '#!/item/x', { changed: true }, async (r) => {
+      await r.pad('down'); await r.pad('a', { after: 900 }); await r.pad('y', { after: 2600 }); assert.ok(await r.ring());
+    }),
+    it('changed buttons and vibration', '#!/item/x', {}, async (r) => {
+      const v = (k) => r.page.evaluate((p) => window.video[p], k);
+      await r.page.evaluate(() => { window.taps = 0; window.__pad.vibrationActuator = { playEffect: async () => { window.taps += 1; } }; });
+      await r.pad('down'); await seq(r, 'right right right right'); assert.equal(await r.page.evaluate(() => window.taps), 0, 'off until it is turned on');
+      await r.cmd({ c: 'config', swapAB: false, vibrate: true, buttons: { x: 'mute', lb: 'none', rb: 'playpause' } });
+      await r.pad('right'); assert.equal(await r.page.evaluate(() => window.taps), 1);
+      await seq(r, 'left left left left'); await r.page.evaluate(() => { document.querySelector('#mainplay').click(); }); await r.page.waitForTimeout(700);
+      await r.pad('x'); assert.equal(await v('muted'), true); assert.equal(await v('paused'), false);
+      await r.pad('rb'); assert.equal(await v('paused'), true); const at = await v('currentTime');
+      await r.pad('lb'); assert.equal(await v('currentTime'), at);
+      // A phone's buttons stay as they are labeled.
+      await r.cmd({ c: 'playitem' }); await r.page.waitForTimeout(300); assert.equal(await v('paused'), false);
+    }),
     it('A takes an offer such as Skip intro, but only while playing', '#!/item/x', {}, async (r, ev) => {
       await r.pad('down'); await r.pad('a', { after: 4500 });
       await r.page.evaluate(() => window.offer()); await r.pad('a', { after: 600 });

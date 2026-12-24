@@ -93,7 +93,7 @@ pub fn run() {
         popups: HashMap::new(),
         expected: VecDeque::from([Expected::Page]),
         zooms: HashMap::new(),
-        script: assets::page_script(settings.swap_ab),
+        script: assets::page_script(&settings.for_page()),
         failed: false,
     };
     chrome.send("", "Browser.setDownloadBehavior", json!({ "behavior": "deny" }));

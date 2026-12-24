@@ -11,6 +11,11 @@ const onOff = (b) => (b ? 'On' : 'Off');
 const go = (s) => () => { memory[screen] = at; screen = s; at = memory[s] || 0; if (s === 'pair') { at = 0; post({ t: 'pair', on: true }); } draw(); };
 const send = (t, more) => () => post({ t, ...more });
 
+// The buttons that can be changed, and what a button can do. The same names as in src/settings.rs.
+const CUSTOM = { x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: 'View', l3: 'Left stick press', r3: 'Right stick press' };
+const DOES = { x: 'Play', y: 'Options, subtitles', lb: 'Previous tab', rb: 'Next tab', lt: 'Page up, rewind', rt: 'Page down, forward', view: 'Search', l3: 'Home', r3: 'Mouse pointer',
+  playpause: 'Pause and play', stop: 'Leave the player', mute: 'Mute', volup: 'Volume up', voldown: 'Volume down', none: 'Nothing' };
+
 const SCREENS = {
   main: () => ({
     title: state.offline ? 'Can’t reach Plex' : 'Menu',
@@ -28,6 +33,8 @@ const SCREENS = {
         // Linux: always full screen.
         ...(state.fullscreen === null ? [] : [{ label: 'Full screen', value: onOff(state.fullscreen), run: () => post({ t: 'fullscreen', on: !state.fullscreen }) }]),
         { label: 'Swap A and B', small: 'For Nintendo-style controllers', value: onOff(state.swap), run: () => post({ t: 'swap', on: !state.swap }) },
+        { label: 'Change buttons', small: 'Choose what X, Y and others do', run: go('custom') },
+        { label: 'Vibration', small: 'A light tap at the end of a list', value: onOff(state.vibrate), run: () => { if (!state.vibrate) pads.buzz(); post({ t: 'vibrate', on: !state.vibrate }); } },
         { label: 'Reload Plex', run: send('reload') },
         { label: 'Close the app', danger: true, run: send('quit') },
       ],
@@ -52,16 +59,23 @@ const SCREENS = {
         : [['', !state.remote.network ? 'The handheld isn’t connected to a home network.' : state.remote.pairing ? 'Making a code…' : 'Done. The phone is connected.']],
       items: [{ label: p ? 'Cancel' : 'Done', run: () => back() }, ...(p ? [{ label: 'New code', run: send('pair', { on: true }) }] : [])] };
   },
-  buttons: () => ({ title: 'Buttons', keys: [
+  custom: () => ({ title: 'Change buttons', note: 'Press left or right to choose. The on-screen keyboard and this menu keep their own buttons.', items: [
+    ...Object.keys(CUSTOM).map((from) => {
+      const all = Object.keys(DOES), now = state.buttons[from] || from;
+      const turn = (by) => () => post({ t: 'button', from, to: all[(all.indexOf(now) + by + all.length) % all.length] });
+      return { label: CUSTOM[from], small: now === from ? '' : 'Changed', value: DOES[now], left: turn(-1), right: turn(1), run: turn(1) };
+    }),
+    { label: 'Back to normal', run: send('resetbuttons') }, { label: 'Done', run: () => back() }] }),
+  buttons: () => ({ title: 'Buttons', note: Object.keys(state.buttons).length ? 'You changed some of these under Change buttons.' : '', keys: [
     ['h', 'Everywhere'], ['D-pad, left stick', 'Move'], ['A', 'Choose'], ['B', 'Back. Hold for Home'], ['X', 'Play the selected item'], ['Y', 'More options for it'],
     ['LB  RB', 'Previous or next tab'], ['LT  RT', 'Page up or down'], ['Right stick', 'Scroll. Press for a mouse pointer'], ['View', 'Search'], ['Menu', 'This menu'],
-    ['h', 'While watching'], ['A', 'Pause and play. Also “Skip intro” when offered'], ['Left, right', 'Back 10 or forward 30 seconds'], ['Up, down', 'Show the controls: subtitles, sound, quality'],
-    ['LT  RT', 'Back or forward 10 minutes'], ['LB  RB', 'Previous or next episode'], ['B', 'Leave the player'],
+    ['h', 'While watching'], ['A', 'Pause and play. Also “Skip intro” when offered'], ['Left, right', 'Back 10 or forward 30 seconds'], ['Up, down', 'Show the player’s controls'],
+    ['LT  RT', 'Back or forward 10 minutes'], ['LB  RB', 'Previous or next episode'], ['Y', 'Subtitles, sound and quality'], ['B', 'Leave the player'],
     ['h', 'On-screen keyboard'], ['X', 'Delete'], ['Y', 'Space'], ['Menu', 'Enter'], ['LB  RB', 'Capitals, symbols']],
     items: [{ label: 'Back', run: () => back() }] }),
 };
 let ask = null, items = [];
-const PARENT = { remote: 'main', buttons: 'main', pair: 'remote', forget: 'remote' };
+const PARENT = { remote: 'main', buttons: 'main', custom: 'main', pair: 'remote', forget: 'remote' };
 
 function back() {
   if (!PARENT[screen]) { post({ t: 'close' }); return; }
@@ -123,5 +137,6 @@ window.menuState = (s) => { state = s; draw(); };
 window.menuCommand = (m) => { const n = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b' }[m.c]; if (n) press(n); };
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Escape: 'b' };
 addEventListener('keydown', (e) => { if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key]); } });
-createPads({ enabled: () => document.hasFocus(), swapAB: () => !!state && state.swap, onDown: press, onAxes: (a) => { if (a.ry) $('list').scrollBy(0, a.ry * 22); } }).start();
+const pads = createPads({ enabled: () => document.hasFocus(), swapAB: () => !!state && state.swap, onDown: press, onAxes: (a) => { if (a.ry) $('list').scrollBy(0, a.ry * 22); } });
+pads.start();
 post({ t: 'ready' });

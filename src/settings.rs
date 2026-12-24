@@ -3,7 +3,7 @@
 
 use crate::remote::crypto::Device;
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Write, path::PathBuf};
+use std::{collections::BTreeMap, fs, io::Write, path::PathBuf};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -13,6 +13,9 @@ pub struct Settings {
     pub zoom: u32,
     /// For controllers with A and B the other way round.
     pub swap_ab: bool,
+    /// What the user changed: a button, and what it does instead.
+    pub buttons: BTreeMap<String, String>,
+    pub vibrate: bool,
     pub remote: bool,
     /// Use the handheld's name instead of its number in the pairing code.
     pub remote_by_name: bool,
@@ -21,6 +24,10 @@ pub struct Settings {
     #[serde(deserialize_with = "readable")]
     pub devices: Vec<Device>,
 }
+
+/// A, B, Menu and the D-pad stay as they are, so nobody can lock themselves out.
+const CUSTOM: [&str; 9] = ["x", "y", "lb", "rb", "lt", "rt", "view", "l3", "r3"];
+const MORE: [&str; 6] = ["playpause", "stop", "mute", "volup", "voldown", "none"];
 
 fn readable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Device>, D::Error> {
     let all = Vec::<serde_json::Value>::deserialize(d)?;
@@ -33,6 +40,8 @@ impl Default for Settings {
             fullscreen: true,
             zoom: 100,
             swap_ab: false,
+            buttons: BTreeMap::new(),
+            vibrate: false,
             remote: false,
             remote_by_name: false,
             welcomed: false,
@@ -64,6 +73,24 @@ pub fn private_folder(dir: &std::path::Path) -> std::io::Result<()> {
 }
 
 impl Settings {
+    pub fn set_button(&mut self, from: String, to: String) {
+        if from == to {
+            self.buttons.remove(&from);
+        } else {
+            self.buttons.insert(from, to);
+            self.keep_known_buttons();
+        }
+    }
+    fn keep_known_buttons(&mut self) {
+        self.buttons.retain(|from, to| CUSTOM.contains(&&**from) && (CUSTOM.contains(&&**to) || MORE.contains(&&**to)));
+    }
+
+    /// What the page needs to know, as the `config` command.
+    pub fn for_page(&self) -> String {
+        serde_json::json!({ "c": "config", "swapAB": self.swap_ab, "vibrate": self.vibrate, "buttons": self.buttons })
+            .to_string()
+    }
+
     pub fn load() -> Self {
         let file = folder().join("settings.json");
         let Ok(text) = fs::read_to_string(&file) else { return Self::default() };
@@ -74,6 +101,7 @@ impl Settings {
         });
         s.zoom = s.zoom.clamp(50, 250);
         s.devices.truncate(20);
+        s.keep_known_buttons();
         s
     }
 
@@ -91,5 +119,23 @@ impl Settings {
         if let Err(e) = write() {
             eprintln!("could not save the settings: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_known_buttons() {
+        let mut s = Settings::default();
+        for (from, to) in
+            [("x", "mute"), ("y", "lb"), ("a", "none"), ("menu", "x"), ("lb", "a"), ("rb", "'});alert(1)//")]
+        {
+            s.set_button(from.into(), to.into());
+        }
+        assert_eq!(s.for_page(), r#"{"buttons":{"x":"mute","y":"lb"},"c":"config","swapAB":false,"vibrate":false}"#);
+        s.set_button("x".into(), "x".into());
+        assert_eq!(s.buttons.len(), 1);
     }
 }

@@ -59,15 +59,27 @@ function menu(x, y) {
 }
 const wav = (() => { const n = 8000 * 600, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer); const s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
   s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); })();
+// The real player's panel: buttons that open a menu, each named inside.
+function choices(v) {
+  const o = $('<div id="panel"></div>');
+  for (const [n, all] of [['audioStream', ['Stereo', 'Surround']], ['subtitlesStream', ['None', 'English', 'Danish']]]) {
+    const b = $(`<button aria-haspopup="true" id="${n}" style="display:block;margin:10px 600px;height:30px"><span data-testid="${n}">${all[0]}</span></button>`);
+    b.onclick = () => { const m = $('<div style="position:absolute;left:700px;top:300px;z-index:20;background:#000"></div>'); const off = () => { m.remove(); removeEventListener('keydown', esc); }, esc = (e) => { if (e.key === 'Escape') off(); };
+      all.forEach((t, i) => { const c = $(`<button role="menuitem" id="${n}${i}" style="display:block;width:180px;height:30px">${t}</button>`); c.onclick = () => { b.firstChild.textContent = t; note(`${n} ${t}`); off(); const at = v.currentTime; v.src = ''; setTimeout(() => { v.src = wav; v.currentTime = at; v.play(); }, 600); }; m.append(c); });
+      modal.append(m); addEventListener('keydown', esc); };
+    o.append(b);
+  }
+  return o;
+}
 function player() {
-  const p = $('<div id="player"><video autoplay></video><a id="heading" href="#!/elsewhere" style="position:absolute;left:20px;top:20px;width:120px;height:30px">Film title</a><div id="bar"><button id="prev">&lt;</button><button id="pp">II</button><button id="stop">S</button><button id="set">O</button></div></div>');
+  const p = $(`<div id="player"><video autoplay></video><a id="heading" href="#!/elsewhere" style="position:absolute;left:20px;top:20px;width:120px;height:30px">Film title</a><div id="bar"><button id="prev">&lt;</button><button id="pp">II</button><button id="stop">S</button><button id="set"${changed ? '' : ' data-testid="videoSettingsButton"'}>O</button></div></div>`);
   const v = p.querySelector('video'), bar = p.querySelector('#bar'); v.src = wav; app.append(p); window.video = v;
   let t; const wake = () => { bar.classList.remove('off'); p.querySelector('#heading').style.visibility = ''; clearTimeout(t); t = setTimeout(() => { bar.classList.add('off'); p.querySelector('#heading').style.visibility = 'hidden'; }, 1500); }; p.addEventListener('mousemove', wake); wake();
   window.offer = () => { const b = $('<button id="skip" style="position:absolute;right:40px;bottom:120px;width:130px;height:44px">Skip intro</button>'); b.onclick = () => { note('skipped'); b.remove(); }; p.append(b); };
   const close = () => { v.pause(); p.remove(); removeEventListener('keydown', keys); note('closed'); };
   const toggle = () => { if (v.paused) v.play(); else v.pause(); };
   p.querySelector('#pp').onclick = () => { note('pp'); toggle(); }; p.querySelector('#stop').onclick = close;
-  p.querySelector('#set').onclick = () => { const o = p.querySelector('#panel'); if (o) { o.remove(); return; } p.append($('<div id="panel"><label>Subtitles <select id="subs"><option>None</option><option>English</option><option>Danish</option></select></label></div>')); p.querySelector('#subs').onchange = (e) => note(`subs ${e.target.value}`); };
+  p.querySelector('#set').onclick = () => { const o = p.querySelector('#panel'); if (o) { o.remove(); return; } if (window.likePlex) { p.append(choices(v)); return; } p.append($('<div id="panel"><label>Subtitles <select id="subs"><option>None</option><option>English</option><option>Danish</option></select></label></div>')); p.querySelector('#subs').onchange = (e) => note(`subs ${e.target.value}`); };
   // Like the real one: with the settings panel open, shortcuts do nothing.
   function keys(e) { if (changed || p.querySelector('#panel')) return; note(`key ${e.key}`); if (e.key === ' ') toggle(); if (e.key === 'ArrowRight') v.currentTime += 30; if (e.key === 'ArrowLeft') v.currentTime -= 10; if (e.key === 'ArrowUp') v.volume = Math.min(1, v.volume + .05); if (e.key === 'ArrowDown') v.volume -= .05; if (e.key === 'x') close(); }
   addEventListener('keydown', keys);

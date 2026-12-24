@@ -84,7 +84,7 @@ fn page_view<'a>(context: &'a mut WebContext, settings: &Settings, proxy: &Event
     let (ipc, load) = (proxy.clone(), proxy.clone());
     let b = WebViewBuilder::new_with_web_context(context)
         .with_url(policy::HOME)
-        .with_initialization_script_for_main_only(assets::page_script(settings.swap_ab), true)
+        .with_initialization_script_for_main_only(assets::page_script(&settings.for_page()), true)
         .with_ipc_handler(move |r: Request<String>| {
             let _ = ipc.send_event(Ev::Page { from: r.uri().to_string(), body: r.into_body() });
         })

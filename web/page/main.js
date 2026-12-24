@@ -28,7 +28,7 @@ function askPlayer(action, more) {
   return !!h;
 }
 
-const cfg = Object.assign({ swapAB: false, hover: true }, window.__BUMPERR_CONFIG__ || {});
+const cfg = Object.assign({ swapAB: false, hover: true, vibrate: false, buttons: {} }, window.__BUMPERR_CONFIG__ || {});
 try { delete window.__BUMPERR_CONFIG__; } catch (e) { /* fine */ }
 
 const ui = createOverlay();
@@ -90,6 +90,9 @@ async function clickAt(x, y, el) {
   if (target) { if (isText(target)) target.focus(); target.click(); }
 }
 
+// For the problem report in the app's menu. Never anything from the page itself.
+const problem = (s) => post({ t: 'problem', s });
+
 // Try ways of doing something until one visibly works, and start with that one
 // next time. This is what keeps the app going when Plex changes something.
 const worked = {};
@@ -102,6 +105,7 @@ async function attempt(name, ways, check, wait = 500) {
     if (sent === false) continue;
     if (await until(check, wait)) { worked[name] = i; return true; }
   }
+  problem(`${name} did not work`);
   return false;
 }
 
@@ -143,6 +147,12 @@ function skip(sign) {
   if (askPlayer(sign > 0 ? 'nexttrack' : 'previoustrack')) return;
   neutral();
   sendKey(sign > 0 ? 'ArrowRight' : 'ArrowLeft', 8);
+}
+function mute() {
+  const m = media();
+  if (!m) return;
+  m.muted = !m.muted;
+  ui.toast(m.muted ? 'Muted' : 'Sound on', 900);
 }
 async function volume(sign) {
   const m = media();
@@ -302,7 +312,11 @@ async function move(dir, repeat) {
       const room = s && (sign > 0 ? s[at] + s[size] < s[length] - 4 : s[at] > 4);
       const leaving = next && s && !s.contains(next.el);
       if (next && !(room && (leaving || !next.inBeam && axis === 'x'))) { go(); return; }
-      if (!room) { if (next && (axis === 'y' || next.inBeam || !canScroll(s, 'x'))) go(); return; }
+      if (!room) {
+        if (next && (axis === 'y' || next.inBeam || !canScroll(s, 'x'))) go();
+        else if (cfg.vibrate && !repeat) pads.buzz();
+        return;
+      }
       // More of the list exists but isn't built yet: bring it in and look again.
       s.scrollBy({ [axis === 'x' ? 'left' : 'top']: s[size] * 0.6 * sign, behavior: 'instant' });
       await sleep(140);
@@ -511,16 +525,20 @@ function wheel(dx, dy) {
 // ---- Commands ---------------------------------------------------------------
 let byPad = false;
 const busy = new Set();
-async function once(name, fn) { if (busy.has(name)) return; busy.add(name); try { await fn(); } finally { busy.delete(name); } }
+async function once(name, fn) {
+  if (busy.has(name)) return;
+  busy.add(name);
+  try { await fn(); } catch (e) { problem(`${name}: ${e.name} ${e.message}`.slice(0, 80)); } finally { busy.delete(name); }
+}
 
 // Each with the name under which only one runs at a time.
 const MEDIA = {
   playpause: ['play', playPause], fwd: ['seek', () => seek(1)], rew: ['seek', () => seek(-1)], next: ['skip', () => skip(1)], prev: ['skip', () => skip(-1)],
-  stop: ['back', () => bigVideo() && leavePlayer()], volup: ['vol', () => volume(1)], voldown: ['vol', () => volume(-1)],
+  stop: ['back', () => bigVideo() && leavePlayer()], volup: ['vol', () => volume(1)], voldown: ['vol', () => volume(-1)], mute: ['vol', mute],
 };
 const IN_PLAYER = {
   a: MEDIA.playpause, x: MEDIA.playpause, b: ['back', back], left: MEDIA.rew, right: MEDIA.fwd, lb: MEDIA.prev, rb: MEDIA.next,
-  lt: ['seek', () => seek(-1, true)], rt: ['seek', () => seek(1, true)], up: ['wake', showControls], down: ['wake', showControls],
+  lt: ['seek', () => seek(-1, true)], rt: ['seek', () => seek(1, true)], up: ['wake', showControls], down: ['wake', showControls], y: ['tracks', tracks],
 };
 const IN_LISTS = {
   a: ['ok', select], b: ['back', back], x: ['ok', () => itemAction('play')], y: ['ok', () => itemAction('menu')], view: ['search', search],
@@ -533,6 +551,7 @@ function press(name, repeat) {
   lastUsed = performance.now();
   clicks += 1;
   hideMouse(true);
+  if (trackStep !== null && (name === 'lb' || name === 'rb')) { trackStep = name === 'lb' ? -1 : 1; return; }
   if (ui.list.isOpen) { ui.list.button(name); return; }
   if (ui.keyboard.isOpen) { ui.keyboard.button(name); return; }
   const dir = name in OPPOSITE;
@@ -559,7 +578,6 @@ function playerPress(name, repeat, dir) {
   if (inControls) controlsUntil = performance.now() + 9000;
   if (inControls && dir) move(name, repeat);
   else if (inControls && name === 'a') once(...IN_LISTS.a);
-  else if (name === 'y') press('down');
   else if (IN_PLAYER[name] && !(repeat && /^[lr]t$/.test(name))) once(...IN_PLAYER[name]);
 }
 async function showControls() {
@@ -571,6 +589,41 @@ async function showControls() {
   setFocus(null);
   startFocus();
 }
+// Subtitles, sound and quality: opens Plex's own choices, subtitles first.
+let trackStep = null; // while they are open: how many to go on to, by LB and RB
+async function tracks() {
+  let before = [];
+  const settings = () => playerButton((l) => { before = l.map((c) => c.el); return named(l, /setting/i, /^$/); });
+  const isOpen = (el) => (el.tagName === 'SELECT' ? ui.list.isOpen : !!topLayer(ignoredLayers));
+  const choices = () => collect({ noGuess: true, all: true }).map((c) => c.el).filter((el) => el.matches('select,[aria-haspopup]:not([aria-haspopup=false])') && !before.includes(el));
+  if (!await settings() || !await until(() => choices().length, 900)) { await showControls(); return; }
+  // The last one if the name says nothing: that is where Plex has the subtitles.
+  const about = (el) => [el, ...el.querySelectorAll('[data-testid]')].map((e) => `${e.dataset.testid} ${e.id}`).join() + [...(el.labels || [])].map((l) => l.textContent);
+  let at = choices().findIndex((el) => /subtitle|caption/i.test(about(el)));
+  let el, was;
+  do {
+    const all = choices();
+    if (!all.length) break;
+    at = ((at < 0 ? all.length - 1 : at) + (trackStep || 0) + all.length) % all.length;
+    el = all[at]; was = shownChoice(el); trackStep = 0;
+    if (el.tagName === 'SELECT') openSelect(el);
+    else { const m = mid(box(el)); lastPressed = el; await clickAt(m.x, m.y, el); }
+    if (!await until(() => isOpen(el), 700)) break;
+    if (el.tagName !== 'SELECT') { setFocus(null); startFocus(); }
+    if (all.length > 1) ui.toast('LB and RB: subtitles, sound and quality');
+    await until(() => trackStep || !isOpen(el), 60000);
+    if (trackStep && isOpen(el)) { if (ui.list.isOpen) ui.list.button('b'); else sendKey('Escape'); await until(() => !isOpen(el), 500); }
+  } while (trackStep);
+  trackStep = null;
+  // For other subtitles Plex may load the video again, with no picture for a moment.
+  if (!await until(bigVideo, 6000)) return;
+  await sleep(150);
+  if (el?.isConnected && shownChoice(el) !== was) ui.toast(shownChoice(el));
+  if (choices().length) await settings();
+  controlsUntil = 0;
+  setFocus(null);
+}
+const shownChoice = (el) => (el.tagName === 'SELECT' ? el.selectedOptions[0]?.textContent : el.textContent).trim();
 function offered() {
   const v = bigVideo();
   if (!v || v.paused || (seenMove && performance.now() - seenMove.t < 4000)) return null;
@@ -588,13 +641,12 @@ function goHome() {
 function command(m) {
   if (!m || typeof m !== 'object') return;
   byPad = m.from === 'menu';
-  if (m.c === 'config') { if (typeof m.swapAB === 'boolean') cfg.swapAB = m.swapAB; if (typeof m.hover === 'boolean') cfg.hover = m.hover; return; }
+  if (m.c === 'config') { for (const k in cfg) if (typeof m[k] === typeof cfg[k]) cfg[k] = m[k]; return; }
   if (m.c === 'pause') { paused = !!m.on; pads.reset(); if (!paused) { byPad = true; if (focus) { ringWanted = true; follow(); } } else ui.ring(null); return; }
   if (Object.hasOwn(AS_BUTTON, m.c)) { press(AS_BUTTON[m.c], !!m.r); return; }
   lastUsed = performance.now();
   if (Object.hasOwn(MEDIA, m.c)) { once(...MEDIA[m.c]); return; }
   switch (m.c) {
-    case 'mute': { const v = media(); if (v) { v.muted = !v.muted; ui.toast(v.muted ? 'Muted' : 'Sound on', 900); } break; }
     case 'seekto': { const v = media(); if (v && Number.isFinite(m.to) && v.duration) { if (!askPlayer('seekto', { seekTime: m.to })) v.currentTime = clamp(m.to, 0, v.duration - 1); } break; }
     case 'move': if (Number.isFinite(m.dx) && Number.isFinite(m.dy)) { if (!pointerMode) setPointerMode(true); movePointer(m.dx, m.dy); } break;
     case 'click': if (pointerMode) press('a'); break;
@@ -620,7 +672,13 @@ const pads = createPads({
   enabled: () => !paused && document.hasFocus(),
   swapAB: () => cfg.swapAB,
   stickIsPointer: () => pointerMode && !ui.keyboard.isOpen && !ui.list.isOpen,
-  onDown(name, repeat) { byPad = true; press(name, repeat); },
+  onDown(name, repeat) {
+    byPad = true;
+    // The user's own choice of buttons. The keyboard and lists keep theirs.
+    const to = ui.list.isOpen || ui.keyboard.isOpen ? name : cfg.buttons[name] || name;
+    if (to === 'none' || (repeat && !(to in OPPOSITE) && !/^([lr]t|vol.+)$/.test(to))) return;
+    if (Object.hasOwn(MEDIA, to)) command({ c: to, from: 'menu' }); else press(to, repeat);
+  },
   onHold(name) { if (name === 'b') goHome(); },
   onAxes(a) {
     if (pointerMode && (a.lx || a.ly)) { lastUsed = performance.now(); movePointer(a.lx * 17, a.ly * 17); }

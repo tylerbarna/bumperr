@@ -9,7 +9,7 @@ function createPads(opts) {
   const STICK_ON = 0.55, STICK_OFF = 0.35, DEADZONE = 0.18;
   const now = opts.now || (() => performance.now());
   const pads = new Map(); // index -> { held: Map(name -> {since, next, long}), stick, armed }
-  let lastInput = 0, timer = 0;
+  let lastInput = 0, lastPad = 0, timer = 0;
   // Browsers hide a controller from a page until a button is pressed there. A
   // button that is down as soon as we listen was held over from before, for
   // example the one that opened the menu. Later it is a press that counts.
@@ -77,6 +77,7 @@ function createPads(opts) {
       }
       for (const name of down) {
         active = true;
+        lastPad = gp.index;
         const h = st.held.get(name);
         if (!h) {
           st.held.set(name, { since: t, next: t + FIRST_REPEAT, long: false });
@@ -119,6 +120,8 @@ function createPads(opts) {
       addEventListener('gamepadconnected', () => { clearTimeout(timer); loop(); });
     },
     step,
+    // A light tap, on controllers that can.
+    buzz() { [...navigator.getGamepads()].find((g) => g?.index === lastPad)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 50, weakMagnitude: 0.6, strongMagnitude: 0.25 }).catch(() => {}); },
     reset() { pads.clear(); since = null; },
   };
 }

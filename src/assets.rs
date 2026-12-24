@@ -1,9 +1,9 @@
 //! The web files, built into the program.
 
 /// The script that adds controller support to the page.
-pub fn page_script(swap_ab: bool) -> String {
+pub fn page_script(config: &str) -> String {
     format!(
-        "(() => {{'use strict';\nwindow.__BUMPERR_CONFIG__ = {{ swapAB: {swap_ab} }};\n{}\n{}\n{}\n{}\n}})();",
+        "(() => {{'use strict';\nwindow.__BUMPERR_CONFIG__ = {config};\n{}\n{}\n{}\n{}\n}})();",
         include_str!("../web/shared/gamepad.js"),
         include_str!("../web/page/nav.js"),
         include_str!("../web/page/overlay.js"),

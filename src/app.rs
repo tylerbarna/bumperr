@@ -52,6 +52,9 @@ enum FromMenu {
     Zoom { to: u32 },
     Fullscreen { on: bool },
     Swap { on: bool },
+    Button { from: String, to: String },
+    ResetButtons,
+    Vibrate { on: bool },
     Remote { on: bool },
     Byname { on: bool },
     Pair { on: bool },
@@ -88,6 +91,8 @@ impl<S: Shell> App<S> {
             Ev::Menu(body) => return self.on_menu(&body),
             Ev::Remote(e) => self.on_remote(e),
             Ev::Loaded => {
+                // The script in the page still has the settings from when the app started.
+                self.tell_page(&self.settings.for_page());
                 if self.shell.menu_is_open() {
                     self.tell_page(r#"{"c":"pause","on":true}"#);
                 }
@@ -237,7 +242,19 @@ impl<S: Shell> App<S> {
             }
             FromMenu::Swap { on } => {
                 self.settings.swap_ab = on;
-                self.tell_page(&format!(r#"{{"c":"config","swapAB":{on}}}"#));
+                self.tell_page(&self.settings.for_page());
+            }
+            FromMenu::Button { from, to } => {
+                self.settings.set_button(from, to);
+                self.tell_page(&self.settings.for_page());
+            }
+            FromMenu::ResetButtons => {
+                self.settings.buttons.clear();
+                self.tell_page(&self.settings.for_page());
+            }
+            FromMenu::Vibrate { on } => {
+                self.settings.vibrate = on;
+                self.tell_page(&self.settings.for_page());
             }
             FromMenu::Remote { on } => {
                 self.settings.remote = on;
@@ -283,7 +300,7 @@ impl<S: Shell> App<S> {
             Some(serde_json::json!({ "host": host, "qr": qr.render::<qrcode::render::svg::Color>().min_dimensions(260, 260).build() }))
         });
         let state = serde_json::json!({
-            "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "offline": self.offline,
+            "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "offline": self.offline,
             "remote": { "on": self.remote.is_some(), "failed": self.remote_error, "byname": s.remote_by_name, "network": address.is_some(), "pair": pair, "pairing": self.pairing.is_some(),
                 "phones": s.devices.iter().map(|d| serde_json::json!({ "id": d.id, "name": d.name, "online": online.contains(&d.id) })).collect::<Vec<_>>() },
         });
