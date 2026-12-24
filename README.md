@@ -1,8 +1,8 @@
 # Bumperr
 
-Use Plex on a Windows gaming handheld with the controller, or with your phone as a remote. **Bumperr is an unofficial app for Plex**, named after the bumper buttons on a controller and the short clips between TV programs.
+Use Plex on a gaming handheld with the controller, or with your phone as a remote. **Bumperr is an unofficial app for Plex**, named after the bumper buttons on a controller and the short clips between TV programs.
 
-It opens Plex's own web app full screen and adds what's missing: controller support, an on-screen keyboard and a phone remote. It was made for the ASUS ROG Ally and should work on any handheld or PC with Windows 10 or 11.
+It opens Plex's own web app full screen and adds what's missing: controller support, an on-screen keyboard and a phone remote. It was made for the ASUS ROG Ally and should work on any handheld or PC with Windows 10 or 11. There is also an [experimental version for Linux](docs/LINUX.md), meant for the Steam Deck and similar devices.
 
 > This is a free community project. It is not made by, connected to or endorsed by Plex Inc. Plex is a trademark of Plex Inc.
 
@@ -16,12 +16,12 @@ It opens Plex's own web app full screen and adds what's missing: controller supp
 - **Everything in Plex:** libraries, tabs, search, item menus, settings, choosing a user, subtitles, sound and quality.
 - **Phone remote:** for iPhone and Android, in the browser. There's no app to install and no account.
 - **Stays signed in:** your Plex sign-in and settings are kept on the device, also after an update.
-- **Small:** the download is under 1 MB. It uses the WebView2 browser that is already part of Windows 11.
+- **Small:** the download is under 1 MB. It uses the WebView2 browser that is already part of Windows 11, or Google Chrome on Linux.
 - **Ready for changes:** it finds its way by what is on the screen, not by Plex's internal names. If a Plex update ever goes too far, there is always a mouse pointer on the stick.
 
 ## Status
 
-This is a first version. On a ROG Ally, the installer, navigation, playback, signing in and staying signed in were tried with simulated button presses. The phone remote was tested with its real server and page in a desktop browser. Reports from real controllers, phones and other handhelds are very welcome.
+This is a first version. On a ROG Ally, the installer, navigation, playback, signing in and staying signed in were tried with simulated button presses. The phone remote was tested with its real server and page in a desktop browser. The Linux version was tried on Debian with Google Chrome from Flathub and a simulated controller, not yet on a Steam Deck. Reports from real controllers, phones and other handhelds are very welcome.
 
 ## Install
 
@@ -30,6 +30,8 @@ This is a first version. On a ROG Ally, the installer, navigation, playback, sig
 3. Open **Bumperr** from the Start menu and sign in to Plex with **Continue with Email**.
 
 **On a ROG Ally:** set **Control Mode** to **Gamepad** in Armoury Crate's Command Center. In Desktop mode the controls act as a mouse and keyboard instead.
+
+**On a Steam Deck or other Linux handheld:** see [Bumperr on Linux](docs/LINUX.md).
 
 **[The full guide](docs/GUIDE.md)** covers every step: setting up controllers, signing in, moving around Plex, watching, the phone remote, updating and removing.
 
@@ -69,6 +71,7 @@ It works only on your home network and only for phones you added. [How that is p
 ## More
 
 - [Install and use Bumperr: the full guide](docs/GUIDE.md)
+- [Bumperr on Linux and the Steam Deck (experimental)](docs/LINUX.md)
 - [If something doesn't work](docs/TROUBLESHOOTING.md)
 - [How it works inside](docs/HOW_IT_WORKS.md)
 - [Security and privacy](SECURITY.md)

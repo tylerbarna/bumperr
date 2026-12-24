@@ -25,7 +25,8 @@ const SCREENS = {
         { label: 'Buttons', small: 'What every button does', run: go('buttons') },
         { label: 'Mouse pointer', small: 'For anything the D-pad can’t reach', run: send('pointer') },
         { label: 'Size', small: 'Left and right to change', value: `${state.zoom}%`, left: () => step(-1), right: () => step(1), run: () => step(1) },
-        { label: 'Full screen', value: onOff(state.fullscreen), run: () => post({ t: 'fullscreen', on: !state.fullscreen }) },
+        // Linux: always full screen.
+        ...(state.fullscreen === null ? [] : [{ label: 'Full screen', value: onOff(state.fullscreen), run: () => post({ t: 'fullscreen', on: !state.fullscreen }) }]),
         { label: 'Swap A and B', small: 'For Nintendo-style controllers', value: onOff(state.swap), run: () => post({ t: 'swap', on: !state.swap }) },
         { label: 'Reload Plex', run: send('reload') },
         { label: 'Close the app', danger: true, run: send('quit') },
@@ -47,7 +48,7 @@ const SCREENS = {
   pair: () => {
     const p = state.remote.pair;
     return { title: 'Add a phone', qr: p && p.qr,
-      text: p ? [['1. ', 'Connect the phone to the same Wi-Fi.'], ['2. ', 'Point its camera at the code and open the link.'], ['3. ', 'If Windows asks, allow access on private networks.'], ['', 'The code works for one phone, for five minutes. Don’t share a photo of it.']]
+      text: p ? [['1. ', 'Connect the phone to the same Wi-Fi.'], ['2. ', 'Point its camera at the code and open the link.'], ...(state.fullscreen === null ? [] : [['3. ', 'If Windows asks, allow access on private networks.']]), ['', 'The code works for one phone, for five minutes. Don’t share a photo of it.']]
         : [['', !state.remote.network ? 'The handheld isn’t connected to a home network.' : state.remote.pairing ? 'Making a code…' : 'Done. The phone is connected.']],
       items: [{ label: p ? 'Cancel' : 'Done', run: () => back() }, ...(p ? [{ label: 'New code', run: send('pair', { on: true }) }] : [])] };
   },

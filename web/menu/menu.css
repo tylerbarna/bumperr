@@ -25,3 +25,5 @@ main { flex: 1; overflow: auto; padding: 8px 16px; }
 footer { display: flex; gap: 18px; padding: 12px 28px 16px; border-top: 1px solid var(--line); color: #a4a9b6; font-size: 14px; }
 footer b { display: inline-block; min-width: 22px; padding: 0 6px; margin-right: 4px; border-radius: 11px; background: #333846; color: #fff; text-align: center; }
 #version { margin-left: auto; }
+/* On Linux the menu has the whole screen. It stays a panel on the right. */
+@media (min-width: 700px) { html { background: #0c0d11; } body { width: 600px; margin-left: auto; } }

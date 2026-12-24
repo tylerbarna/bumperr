@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Bumperr
+Comment=Plex with a controller (unofficial)
+Exec="@BIN@"
+Icon=@ICON@
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=plex;video;movies;tv;

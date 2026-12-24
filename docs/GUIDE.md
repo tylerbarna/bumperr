@@ -1,5 +1,7 @@
 # Install and use Bumperr
 
+This guide is about Windows. For a Steam Deck or another Linux handheld, start with [Bumperr on Linux](LINUX.md). The buttons and the menu are the same.
+
 - [What you need](#what-you-need)
 - [Install](#install)
 - [Set up the controls](#set-up-the-controls)

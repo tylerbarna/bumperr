@@ -41,3 +41,21 @@ test('menu', async () => {
     assert.deepEqual(problems, []);
   } finally { await browser.close(); web.close(); }
 });
+
+// Browsers show a page no controller until a button is pressed in it.
+test('the first press after the menu opens', async () => {
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+  try {
+    const page = await browser.newPage();
+    const run = (from, to) => page.evaluate(async ([code, from, to]) => {
+      const createPads = new Function(`${code}; return createPads;`)();
+      let t = 0; const seen = [];
+      const pad = (down) => [{ index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down && i === 0, value: 0 })) }];
+      const pads = createPads({ now: () => t, onDown: (n) => seen.push(n) });
+      for (; t < 2000; t += 16) pads.step(t < from ? [null] : pad(t < to));
+      return seen;
+    }, [read('shared/gamepad.js'), from, to]);
+    assert.deepEqual(await run(900, 1000), ['a'], 'a new press counts, although the controller was hidden until then');
+    assert.deepEqual(await run(0, 900), [], 'a button still held from before does not');
+  } finally { await browser.close(); }
+});

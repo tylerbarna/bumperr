@@ -10,6 +10,11 @@ function createPads(opts) {
   const now = opts.now || (() => performance.now());
   const pads = new Map(); // index -> { held: Map(name -> {since, next, long}), stick, armed }
   let lastInput = 0, timer = 0;
+  // Browsers hide a controller from a page until a button is pressed there. A
+  // button that is down as soon as we listen was held over from before, for
+  // example the one that opened the menu. Later it is a press that counts.
+  const HELD_OVER = 400;
+  let since = null;
 
   // Some older pads aren't in the standard layout and report the D-pad as one
   // "hat" axis: eight directions between -1 and 1, and a value outside when idle.
@@ -55,6 +60,7 @@ function createPads(opts) {
 
   function step(list) {
     const t = now();
+    if (since === null) since = t;
     const seen = new Set();
     let active = false;
     const axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
@@ -63,10 +69,8 @@ function createPads(opts) {
       seen.add(gp.index);
       let st = pads.get(gp.index);
       const fresh = !st;
-      if (fresh) pads.set(gp.index, (st = { held: new Map(), stick: null, armed: false }));
+      if (fresh) pads.set(gp.index, (st = { held: new Map(), stick: null, armed: t - since > HELD_OVER }));
       const down = read(gp, st);
-      // Ignore what was already held when we start listening, for example the
-      // button that opened or closed the menu.
       if (!st.armed) {
         if (down.size === 0) st.armed = true;
         continue;
@@ -102,7 +106,7 @@ function createPads(opts) {
     let count = 0;
     try {
       if (!opts.enabled || opts.enabled()) count = step(navigator.getGamepads());
-      else pads.clear();
+      else { pads.clear(); since = null; }
     } catch (e) { /* the API is blocked in this document */ }
     // Fast while in use, slow while idle, so it costs next to no battery.
     const idle = now() - lastInput;
@@ -110,8 +114,13 @@ function createPads(opts) {
   }
 
   return {
-    start() { if (!timer) loop(); },
+    start() {
+      if (timer) return;
+      loop();
+      // Right away, instead of at the next slow look.
+      addEventListener('gamepadconnected', () => { clearTimeout(timer); loop(); });
+    },
     step,
-    reset() { pads.clear(); },
+    reset() { pads.clear(); since = null; },
   };
 }

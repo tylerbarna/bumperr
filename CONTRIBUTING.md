@@ -54,6 +54,14 @@ scripts/package.sh
 
 The result is `dist/Bumperr-Setup.exe`.
 
+**For Linux**, with the target `x86_64-unknown-linux-musl` added in the same way:
+
+```bash
+scripts/package-linux.sh
+```
+
+The result is `dist/Bumperr-Linux-x86_64.tar.gz`. On Linux itself, `cargo run` is enough to try it.
+
 ## Change something
 
 - **No Plex class names, ids or English texts** to find things. [How it works](docs/HOW_IT_WORKS.md) explains what to use instead. This is what keeps the app working after Plex updates.
@@ -76,6 +84,6 @@ Then open `edge://inspect` in Edge on the same device. Anyone who can reach that
 ## Release
 
 1. Change the version in `Cargo.toml` and `assets/app.rc`, and describe the changes in `CHANGELOG.md`.
-2. Run `scripts/resources.sh`, `python3 scripts/notices.py`, `npm test` and `scripts/package.sh`.
+2. Run `scripts/resources.sh`, `python3 scripts/notices.py`, `npm test`, `scripts/package.sh` and `scripts/package-linux.sh`.
 3. Try the installer on a real device, over the previous version.
 4. Upload the two files from `dist`.

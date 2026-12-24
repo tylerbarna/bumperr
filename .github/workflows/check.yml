@@ -6,6 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
+  linux:
+    # Free for public repositories. Skipped in private ones, where it would cost minutes.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
   windows:
     # Free for public repositories. Skipped in private ones, where it would cost minutes.
     if: ${{ !github.event.repository.private }}

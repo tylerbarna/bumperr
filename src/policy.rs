@@ -1,7 +1,7 @@
 //! Which addresses may load inside the app. Everything else opens in the
 //! normal browser, or not at all.
 
-use wry::http::Uri;
+use http::Uri;
 
 pub const HOME: &str = "https://app.plex.tv/desktop/";
 
@@ -25,7 +25,6 @@ pub fn is_allowed(url: &str) -> bool {
 }
 
 /// Ordinary web links may open in the normal browser. No other kinds of link.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn may_open_outside(url: &str) -> bool {
     https_host(url).is_some() && url.len() < 2000 && !url.chars().any(|c| c.is_control() || c == '"' || c == ' ')
 }

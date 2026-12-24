@@ -1,6 +1,6 @@
-//! The few things that need Windows itself. Elsewhere they do nothing, so the
-//! app can be built and tried on other systems.
+//! The few things each system does in its own way.
 
+#[cfg(windows)]
 pub const TITLE: &str = "Bumperr for Plex (Unofficial)";
 
 #[cfg(windows)]
@@ -84,15 +84,47 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
+    use std::{
+        fs::File,
+        process::{Command, Stdio},
+    };
+
+    /// False if the app is already open.
     pub fn first_instance() -> bool {
-        true
+        let dir = crate::settings::folder();
+        let _ = crate::settings::private_folder(&dir);
+        let Ok(f) = File::create(dir.join("open.lock")) else { return true };
+        let first = !matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock));
+        // Kept locked until the program ends.
+        std::mem::forget(f);
+        first
     }
-    pub fn open_outside(_: &str) {}
+    fn quietly(program: &str, args: &[&str]) -> bool {
+        Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|mut c| {
+                std::thread::spawn(move || c.wait());
+            })
+            .is_ok()
+    }
+    pub fn open_outside(url: &str) {
+        if crate::policy::may_open_outside(url) {
+            quietly(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }, &[url]);
+        }
+    }
     pub fn computer_name() -> String {
-        "handheld".into()
+        std::fs::read_to_string("/proc/sys/kernel/hostname").map(|s| s.trim().to_string()).unwrap_or_default()
     }
-    pub fn cdp(_: &wry::WebView, _: &str, _: &str) {}
-    pub fn on_load_failed(_: &wry::WebView, _: impl Fn() + 'static) {}
+    /// Says what is wrong in a window, because games are started without a terminal.
+    pub fn complain(text: &str) {
+        eprintln!("{text}");
+        let _ = quietly("kdialog", &["--title", "Bumperr", "--error", text])
+            || quietly("zenity", &["--error", "--title=Bumperr", "--no-markup", "--text", text]);
+    }
 }
 
 pub use imp::*;

@@ -12,7 +12,7 @@ The app has no account, no tracking and no server of its own. It connects to:
 - the sign-in page of Google, Apple or Facebook, if you choose to use it
 - phones you added, on your home network
 
-Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\Bumperr\Profile`, as in a browser. The app never reads it.
+Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\Bumperr\Profile`, as in a browser. The app never reads it. [On Linux](docs/LINUX.md#how-it-works-and-how-safe-it-is) Chrome keeps it.
 
 ## What Plex's page can and can't do
 
@@ -29,7 +29,7 @@ It is off until you turn it on. While it is on, the app listens on port 48710.
 - **Pairing:** the code contains a random 256-bit key. It works once, for five minutes. The phone then gets a new key of its own, so a photo of a used code is worthless. You can remove each phone.
 - **Every message** is encrypted and checked with XSalsa20-Poly1305 (NaCl), with new keys for each connection. Messages can't be read, changed, repeated or reordered without the key. The phone page uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js).
 - **A fixed list of commands.** A phone can press buttons, move the pointer, seek, and type into a field that is already selected. Text never triggers shortcuts.
-- **Stored keys** are encrypted by Windows for your user account.
+- **Stored keys** are encrypted by Windows for your user account. On Linux they are in a file only your account can open.
 - After several failed attempts, a device has to wait a minute.
 
 ### Its limits

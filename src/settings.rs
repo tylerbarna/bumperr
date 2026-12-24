@@ -41,13 +41,26 @@ impl Default for Settings {
     }
 }
 
-pub fn folder() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
+/// Where this user's programs keep their data.
+pub fn data_home() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME").filter(|p| std::path::Path::new(p).is_absolute()))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(std::env::temp_dir);
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+pub fn folder() -> PathBuf {
     // The tests use a folder of their own, never the user's.
-    std::env::var_os("BUMPERR_DATA").map(PathBuf::from).unwrap_or_else(|| base.join("Bumperr"))
+    std::env::var_os("BUMPERR_DATA").map(PathBuf::from).unwrap_or_else(|| data_home().join("Bumperr"))
+}
+
+/// Creates a folder that other users of the device can't look into.
+pub fn private_folder(dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(())
 }
 
 impl Settings {
@@ -68,7 +81,7 @@ impl Settings {
     pub fn save(&self) {
         let dir = folder();
         let write = || -> std::io::Result<()> {
-            fs::create_dir_all(&dir)?;
+            private_folder(&dir)?;
             let part = dir.join("settings.json.new");
             let mut f = fs::File::create(&part)?;
             f.write_all(&serde_json::to_vec_pretty(self)?)?;

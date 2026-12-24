@@ -18,7 +18,7 @@ flowchart LR
 
 | Part | Where | What it does |
 | :--- | :--- | :--- |
-| Shell | `src/` | Rust with [wry](https://github.com/tauri-apps/wry): the window, the rules for what may load, real input, settings |
+| Shell | `src/` | Rust. `app.rs` has what is the same everywhere: the menu, settings, the phone remote and the rules for what may load. `shell_windows.rs` is the window with WebView2, through [wry](https://github.com/tauri-apps/wry). `shell_linux.rs` starts Chrome and steers it through a private DevTools pipe; the menu is a second tab there |
 | Remote server | `src/remote/` | Serves the phone page and checks and decrypts commands |
 | Page engine | `web/page/` | Finds what can be selected, moves the ring, controls the player |
 | Controller reader | `web/shared/gamepad.js` | Turns every connected controller into the same button names |
@@ -34,7 +34,7 @@ Plex's class names change with every version, so the engine doesn't use them.
 3. **Item buttons.** Play is the button in the middle of a hovered poster. More options is the one that says it opens a menu.
 4. **Layers.** Menus and dialogs are recognised by role, or by being drawn outside the page's main part. If a layer can't be closed, it stops holding the controller.
 5. **Doing things.** Each action has several ways, for example the page's own media controls, then a keyboard shortcut, then the video itself. The engine checks whether it worked, tries the next way if not, and starts with the one that worked next time. Leaving the player ends with reloading the page, so there is always a way out.
-6. **Real input.** Clicks go through WebView2's DevTools channel, because pages treat scripted clicks differently. The engine measures where they arrive and corrects for display scaling. If none arrive, it falls back to scripted clicks.
+6. **Real input.** Clicks go through the browser's DevTools channel, because pages treat scripted clicks differently. The engine measures where they arrive and corrects for display scaling. If none arrive, it falls back to scripted clicks.
 7. **The pointer** needs nothing from the page at all.
 
 In one place names are used as a hint: buttons called "close" or "stop" in the player. If there are none, the next way is tried.
