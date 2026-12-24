@@ -78,27 +78,47 @@ FunctionEnd
 Function .onInstSuccess
   Call Reopen
 FunctionEnd
-Function .onInstFailed
+; NSIS has .onInstFailed for this, but doesn't call it during a silent setup.
+Function GiveUp
+  Delete "$INSTDIR\bumperr.new"
   Call Reopen
+  SetErrorLevel 2
+  Abort "Not installed. Nothing was changed."
 FunctionEnd
 
 Section
   Call CloseApp
   SetOutPath "$INSTDIR"
   ; First next to the old one, so a full disk can't leave you without either.
-  File "/oname=bumperr.new" "${EXE}"
-  ; A program that is still running can't be replaced. Say so, instead of
-  ; reporting success with the old version in place.
-  again:
   ClearErrors
-  Delete "$INSTDIR\bumperr.exe"
+  File "/oname=bumperr.new" "${EXE}"
   ${If} ${Errors}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still open. Close it, then try again." /SD IDCANCEL IDRETRY again
-    Delete "$INSTDIR\bumperr.new"
-    SetErrorLevel 2
-    Abort "Not installed: the app is still open."
+    Call GiveUp
   ${EndIf}
+  ; A program that is still running can't be replaced. Say so, instead of
+  ; reporting success with the old version in place. A virus scanner may also
+  ; hold it for a moment, so this tries for three seconds.
+  again:
+  StrCpy $1 0
+  ${Do}
+    ClearErrors
+    Delete "$INSTDIR\bumperr.exe"
+    ${IfNot} ${Errors}
+      ${ExitDo}
+    ${EndIf}
+    Sleep 300
+    IntOp $1 $1 + 1
+  ${LoopUntil} $1 > 9
+  ${If} ${FileExists} "$INSTDIR\bumperr.exe"
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${NAME} is still open. Close it, then try again." /SD IDCANCEL IDRETRY again
+    Call GiveUp
+  ${EndIf}
+  ClearErrors
   Rename "$INSTDIR\bumperr.new" "$INSTDIR\bumperr.exe"
+  ${If} ${Errors}
+    File "/oname=bumperr.exe" "${EXE}"
+    Delete "$INSTDIR\bumperr.new"
+  ${EndIf}
   File "/oname=WebView2Loader.dll" "${LOADER}"
   File "/oname=License.txt" "..\LICENSE"
   File "/oname=Third-party notices.txt" "..\THIRD_PARTY_NOTICES.md"
