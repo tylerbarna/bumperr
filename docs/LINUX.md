@@ -44,7 +44,9 @@ sudo firewall-cmd --permanent --add-port=48710/tcp && sudo firewall-cmd --reload
 
 ## Update or remove
 
-**Update:** close Bumperr, then download and install the newer version in the same way. Your sign-in and settings stay.
+**Update:** open **Menu › Check for updates**, then choose **Update now**. Bumperr installs the new version and opens again. Your sign-in and settings stay. This needs `curl`, which SteamOS and most other systems have.
+
+Version 0.2.1 and older can't do that: close Bumperr, then download and install the newer version as you did the first time.
 
 **Remove:** run this in the `bumperr` folder. Add `--all` to remove your sign-in and settings too.
 

@@ -27,6 +27,12 @@ In the player, press down, open the settings and choose a lower quality. If the 
 **The app doesn't open.**
 It needs Microsoft Edge WebView2, which is part of Windows 11. On Windows 10, [get it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/consumer/).
 
+**Updating doesn't work.**
+The menu says why, and you keep the version you had. You can always [update by hand](GUIDE.md#update-or-remove).
+
+**Something else.**
+**Menu › Problem report** fills in the technical details for you.
+
 **Start over.**
 Close the app and delete the folder `%LOCALAPPDATA%\Bumperr`. This removes your Plex sign-in, the app's settings and the paired phones from this device. Nothing on your Plex server changes.
 

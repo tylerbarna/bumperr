@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-Open an issue and say:
+The easiest way is **Menu › Problem report** in the app: it fills in the version, the controller and what went wrong last. Or open an issue yourself and say:
 
 - which handheld or PC, and which controller
 - the version, shown at the bottom of the app's menu
@@ -86,4 +86,4 @@ Then open `edge://inspect` in Edge on the same device. Anyone who can reach that
 1. Change the version in `Cargo.toml` and `assets/app.rc`, and describe the changes in `CHANGELOG.md`.
 2. Run `scripts/resources.sh`, `python3 scripts/notices.py`, `npm test`, `scripts/package.sh` and `scripts/package-linux.sh`.
 3. Try the installer on a real device, over the previous version.
-4. Upload the two files from `dist`.
+4. Make a release with the tag `v` and the version, such as `v1.2.3`, and upload all three files from `dist`. The app updates itself from them, so the tag, the file names and `SHA256SUMS.txt` have to be exactly like that. Run `package.sh` before `package-linux.sh`, because it starts a new list of checksums.

@@ -15,13 +15,14 @@ It opens Plex's own web app full screen and adds what's missing: controller supp
 - **Controller:** works with the handheld's own controls and with Xbox, PlayStation, Switch and most other controllers, by USB or Bluetooth. You can connect and disconnect them at any time.
 - **Everything in Plex:** libraries, tabs, search, item menus, settings, choosing a user, subtitles, sound and quality.
 - **Phone remote:** for iPhone and Android, in the browser. There's no app to install and no account.
+- **Your way:** change what the buttons do, switch subtitles with one button, and update from the menu.
 - **Stays signed in:** your Plex sign-in and settings are kept on the device, also after an update.
 - **Small:** the download is under 1 MB. It uses the WebView2 browser that is already part of Windows 11, or Google Chrome on Linux.
 - **Ready for changes:** it finds its way by what is on the screen, not by Plex's internal names. If a Plex update ever goes too far, there is always a mouse pointer on the stick.
 
 ## Status
 
-This is a first version. On a ROG Ally, the installer, navigation, playback, signing in and staying signed in were tried with simulated button presses. The phone remote was tested with its real server and page in a desktop browser. The Linux version was tried on Debian with Google Chrome from Flathub and a simulated controller, not yet on a Steam Deck. Reports from real controllers, phones and other handhelds are very welcome.
+This is a first version. On a ROG Ally, the installer, navigation, playback, signing in and staying signed in were tried with simulated button presses. The phone remote was tested in desktop Chrome and in Safari on a simulated iPhone. The Linux version was tried on Debian with Google Chrome from Flathub and a simulated controller, not yet on a Steam Deck. Reports from real controllers, phones and other handhelds are very welcome.
 
 ## Install
 

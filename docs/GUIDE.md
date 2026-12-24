@@ -130,9 +130,11 @@ Press **Menu** at any time.
 | Change buttons | Choose what X, Y, LB, RB, LT, RT, View and pressing the sticks do, for example mute or volume. **Back to normal** undoes it. A, B, Menu and the D-pad always stay the same |
 | Vibration | A light tap when you reach the end of a list, on controllers that can vibrate. Off until you turn it on |
 | Reload Plex | If the page is stuck |
+| Check for updates | Looks for a newer version, and installs it if you want. See [Update or remove](#update-or-remove) |
+| Problem report | Shows a code for your phone. It opens a form on GitHub with the technical details filled in. You see the text first, and nothing is sent until you send it there. You need a GitHub account |
 | Close the app | Quits Bumperr |
 
-The version number is at the bottom.
+The time is at the top, with the battery on devices that have one. The version number is at the bottom.
 
 ## Use your phone as a remote
 
@@ -147,7 +149,11 @@ The remote is off until you turn it on, and only phones you added can use it. Us
 
 ## Update or remove
 
-**Update:** download the newer setup file and run it. It closes Bumperr if it's open and keeps your sign-in and settings. Bumperr doesn't look for updates by itself. To hear about new ones on GitHub, choose **Watch › Custom › Releases** on the project page.
+**Update:** open **Menu › Check for updates**. If there is a newer version, choose **Update now**. Bumperr downloads it, checks that the file is complete, closes, and opens again as the new version. Your sign-in and settings stay. If something goes wrong, you keep the version you had.
+
+Bumperr doesn't look for updates by itself. If you want it to, turn on **Check automatically** on the same screen. It then asks GitHub at most once a day, when you open the menu, and tells you there if it found something. It never installs anything without you.
+
+**Update by hand:** download the newer setup file and run it. Do this if you have version 0.2.1 or older, which can't update itself.
 
 **Remove:** open Windows' **Settings › Apps › Installed apps**, find **Bumperr** and choose **Uninstall**. It asks whether to remove your sign-in and settings too.
 

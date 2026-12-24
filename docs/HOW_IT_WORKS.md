@@ -19,6 +19,7 @@ flowchart LR
 | Part | Where | What it does |
 | :--- | :--- | :--- |
 | Shell | `src/` | Rust. `app.rs` has what is the same everywhere: the menu, settings, the phone remote and the rules for what may load. `shell_windows.rs` is the window with WebView2, through [wry](https://github.com/tauri-apps/wry). `shell_linux.rs` starts Chrome and steers it through a private DevTools pipe; the menu is a second tab there |
+| Updates | `src/update.rs` | Downloads a new version with the system's `curl`, compares its checksum and starts the setup, only after someone chose that |
 | Remote server | `src/remote/` | Serves the phone page and checks and decrypts commands |
 | Page engine | `web/page/` | Finds what can be selected, moves the ring, controls the player |
 | Controller reader | `web/shared/gamepad.js` | Turns every connected controller into the same button names |
