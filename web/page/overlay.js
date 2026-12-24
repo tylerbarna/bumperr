@@ -46,7 +46,7 @@ function createOverlay() {
   const attach = () => { if (!host.isConnected && document.documentElement) document.documentElement.appendChild(host); };
   let toastTimer = 0;
   return {
-    host, attach,
+    attach,
     ring(r) {
       if (!r) { ring.classList.remove('on'); return; }
       attach();
@@ -129,7 +129,7 @@ function createKeyboard(el, make, attach) {
       attach(); open = o; layout = o.digits ? 'num' : 'abc'; row = o.digits ? 0 : 1; col = 0;
       el.classList.add('on'); draw();
     },
-    close, refresh,
+    close,
     button(name) {
       const width = () => rows[row].length;
       const to = (r) => { const at = (col + 0.5) / width(); row = (r + rows.length) % rows.length; col = Math.min(width() - 1, Math.floor(at * width())); };
@@ -156,7 +156,6 @@ function createList(el, make, attach) {
   const close = () => { el.classList.remove('on'); open = null; };
   return {
     get isOpen() { return !!open; },
-    close,
     show(items, current, done) {
       attach(); open = { items, done }; at = Math.max(0, current);
       el.textContent = '';

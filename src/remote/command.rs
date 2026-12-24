@@ -7,20 +7,16 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "c", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Command {
     Up {
-        #[serde(default)]
-        r: bool,
+        r: Option<bool>,
     },
     Down {
-        #[serde(default)]
-        r: bool,
+        r: Option<bool>,
     },
     Left {
-        #[serde(default)]
-        r: bool,
+        r: Option<bool>,
     },
     Right {
-        #[serde(default)]
-        r: bool,
+        r: Option<bool>,
     },
     Ok {},
     Back {},
@@ -87,7 +83,7 @@ mod tests {
 
     #[test]
     fn a_fixed_list() {
-        assert_eq!(Command::parse(br#"{"c":"up","r":true}"#), Some(Command::Up { r: true }));
+        assert_eq!(Command::parse(br#"{"c":"up","r":true}"#), Some(Command::Up { r: Some(true) }));
         assert_eq!(Command::parse(br#"{"c":"move","dx":9999,"dy":1}"#), Some(Command::Move { dx: 200.0, dy: 1.0 }));
         assert_eq!(Command::parse(b"{\"c\":\"text\",\"s\":\"a\\nb\"}"), Some(Command::Text { s: "ab".into() }));
         for bad in [

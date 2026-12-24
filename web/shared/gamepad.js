@@ -88,9 +88,7 @@ function createPads(opts) {
           if (opts.onHold) opts.onHold(name);
         }
       }
-      for (const [name, h] of st.held) {
-        if (!down.has(name)) { st.held.delete(name); if (opts.onUp) opts.onUp(name, h.long); }
-      }
+      for (const name of st.held.keys()) if (!down.has(name)) st.held.delete(name);
       const c = [gp.axes[0], gp.axes[1], gp.axes[2], gp.axes[3]].map((v) => curve(v || 0));
       // With several pads, the one being pushed furthest wins.
       ['lx', 'ly', 'rx', 'ry'].forEach((k, i) => { if (Math.abs(c[i]) > Math.abs(axes[k])) axes[k] = c[i]; });

@@ -145,8 +145,8 @@ impl Shell for Views {
     fn page_script(&self, js: &str) {
         let _ = self.page.evaluate_script(js);
     }
-    fn page_input(&self, method: &str, params: &str) {
-        system::cdp(&self.page, method, params);
+    fn page_input(&self, method: &str, params: serde_json::Value) {
+        system::cdp(&self.page, method, &params.to_string());
     }
     fn park_cursor(&self) {
         let s = self.window.inner_size();

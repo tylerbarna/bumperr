@@ -27,7 +27,7 @@ pub trait Shell {
     fn sender(&self) -> impl Fn(Ev) + Clone + Send + Sync + 'static;
     fn page_script(&self, js: &str);
     /// Real input, as a DevTools call from `input::calls`.
-    fn page_input(&self, method: &str, params: &str);
+    fn page_input(&self, method: &str, params: serde_json::Value);
     fn park_cursor(&self);
     fn reload(&self);
     fn zoom(&mut self, percent: u32);
@@ -124,15 +124,12 @@ impl<S: Shell> App<S> {
         if !policy::is_allowed(from) {
             return;
         }
-        match &m {
-            FromPage::State(s) => {
+        match m {
+            FromPage::State(mut s) => {
                 if let Some(r) = &self.remote {
-                    let cut = |t: &str| t.chars().take(120).collect::<String>();
-                    let s = input::State {
-                        title: cut(&s.title),
-                        sub: cut(&s.sub),
-                        ..serde_json::from_value(serde_json::to_value(s).unwrap_or_default()).unwrap_or_default()
-                    };
+                    for t in [&mut s.title, &mut s.sub] {
+                        *t = t.chars().take(120).collect();
+                    }
                     r.set_state(serde_json::to_string(&s).unwrap_or_default());
                 }
             }
@@ -140,8 +137,8 @@ impl<S: Shell> App<S> {
             FromPage::Cursor { hidden: true } => self.shell.park_cursor(),
             m => {
                 if !self.shell.menu_is_open() {
-                    for (method, params) in input::calls(m) {
-                        self.shell.page_input(method, &params);
+                    for (method, params) in input::calls(&m) {
+                        self.shell.page_input(method, params);
                     }
                 }
             }
@@ -221,19 +218,13 @@ impl<S: Shell> App<S> {
                 self.shell.reload();
                 return false;
             }
-            FromMenu::Home => {
+            FromMenu::Home | FromMenu::Search | FromMenu::Pointer => {
                 self.close_menu();
-                self.tell_page(r#"{"c":"home","from":"menu"}"#);
-                return false;
-            }
-            FromMenu::Search => {
-                self.close_menu();
-                self.tell_page(r#"{"c":"search","from":"menu"}"#);
-                return false;
-            }
-            FromMenu::Pointer => {
-                self.close_menu();
-                self.tell_page(r#"{"c":"pointer","from":"menu"}"#);
+                self.tell_page(match m {
+                    FromMenu::Home => r#"{"c":"home","from":"menu"}"#,
+                    FromMenu::Search => r#"{"c":"search","from":"menu"}"#,
+                    _ => r#"{"c":"pointer","from":"menu"}"#,
+                });
                 return false;
             }
             FromMenu::Zoom { to } => {
@@ -246,7 +237,7 @@ impl<S: Shell> App<S> {
             }
             FromMenu::Swap { on } => {
                 self.settings.swap_ab = on;
-                self.tell_page(if on { r#"{"c":"config","swapAB":true}"# } else { r#"{"c":"config","swapAB":false}"# });
+                self.tell_page(&format!(r#"{{"c":"config","swapAB":{on}}}"#));
             }
             FromMenu::Remote { on } => {
                 self.settings.remote = on;

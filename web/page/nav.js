@@ -52,6 +52,16 @@ const parentOf = (el) => el.parentElement || (el.getRootNode() instanceof Shadow
 const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
 const box = (el) => { const r = el.getBoundingClientRect(), o = offsetOf(el); return { left: r.left + o.x, top: r.top + o.y, right: r.right + o.x, bottom: r.bottom + o.y }; };
 const mid = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+// The one with the lowest cost, the first of equals. Undefined for an empty list.
+const least = (list, cost) => list.reduce((a, b) => (cost(a) <= cost(b) ? a : b), list[0]);
+function clip(r, by, x = true, y = true) {
+  if (x) { r.left = Math.max(r.left, by.left); r.right = Math.min(r.right, by.right); }
+  if (y) { r.top = Math.max(r.top, by.top); r.bottom = Math.min(r.bottom, by.bottom); }
+  return r;
+}
+const screenRect = () => ({ left: 0, top: 0, right: innerWidth, bottom: innerHeight });
 
 function isShown(el) {
   return el.checkVisibility
@@ -97,21 +107,14 @@ function reachableRect(el, freeAxis, from, cache) {
       cache.set(p, c);
     }
     if (!c.rect || (p === document.body)) continue;
-    if (c.clipX && !freeX) {
-      if (freeAxis === 'x' && c.sx && c.has) freeX = true;
-      else { r.left = Math.max(r.left, c.rect.left); r.right = Math.min(r.right, c.rect.right); }
-    }
-    if (c.clipY && !freeY) {
-      if (freeAxis === 'y' && c.sy && c.has) freeY = true;
-      else { r.top = Math.max(r.top, c.rect.top); r.bottom = Math.min(r.bottom, c.rect.bottom); }
-    }
+    if (freeAxis === 'x' && c.sx && c.has) freeX = true;
+    if (freeAxis === 'y' && c.sy && c.has) freeY = true;
+    clip(r, c.rect, c.clipX && !freeX, c.clipY && !freeY);
   }
   const root = document.scrollingElement;
   if (freeAxis === 'x' && root.scrollWidth > innerWidth + 4) freeX = true;
   if (freeAxis === 'y' && root.scrollHeight > innerHeight + 4) freeY = true;
-  if (!freeX) { r.left = Math.max(r.left, 0); r.right = Math.min(r.right, innerWidth); }
-  if (!freeY) { r.top = Math.max(r.top, 0); r.bottom = Math.min(r.bottom, innerHeight); }
-  return r;
+  return clip(r, screenRect(), !freeX, !freeY);
 }
 
 // On hover, a card may lay buttons over itself, even one as big as the card.
@@ -178,7 +181,15 @@ function collect(opt) {
   }
   // A control inside another one (an icon in a card) is an extra of that card.
   // The other way round for a text field in a decorated box: the field counts.
-  return out.filter((c) => !out.some((o) => o !== c && (isText(o.el) ? c.el.contains(o.el) && !c.el.matches('a,button') : o.el.contains(c.el) && !isText(c.el))));
+  const found = new Set(out.map((c) => c.el)), extra = new Set();
+  for (const el of found) {
+    const text = isText(el);
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (!found.has(p)) continue;
+      if (!text) { if (!isText(p)) extra.add(el); } else if (!p.matches('a,button')) extra.add(p);
+    }
+  }
+  return out.filter((c) => !extra.has(c.el));
 }
 
 const overlap = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1);
@@ -202,7 +213,6 @@ function pickNext(from, list, dir) {
     const inBeam = shared > Math.min(8, 0.2 * Math.min(F[pf] - F[pn], R[pf] - R[pn]));
     const gap = Math.max(0, -shared);
     const drift = Math.abs(horizontal ? rm.y - fm.y : rm.x - fm.x);
-    const same = !from.el || regionOf(c.el) === home;
     let score = Math.max(0, ahead);
     if (horizontal) {
       if (!inBeam && gap > innerHeight * 0.35) continue;
@@ -211,13 +221,17 @@ function pickNext(from, list, dir) {
       // Between posters, the column matters most. Between small controls, as in
       // settings, the nearest line does.
       const small = area(F) < 15000;
-      score += inBeam ? drift * 0.12 : gap * (small ? 0.12 : 0.35) + (small ? 8 : 40) + (same ? 0 : 1200);
+      score += inBeam ? drift * 0.12 : gap * (small ? 0.12 : 0.35) + (small ? 8 : 40);
       // From a poster, go to the next poster: skip the small arrows and heading
       // links between rows. A heading right above can still be reached by up.
       const extra = area(F) > 15000 && area(R) < 9000 && R.bottom - R.top < 36;
       if (extra && !(dir === 'up' && inBeam && c.el.tagName === 'A')) score += 220;
     }
-    if (!best || score < best.score) best = { ...c, score, inBeam, same };
+    // Rather stay in the same part of the page. Looking that up is slow, so only
+    // for one that could still win.
+    if (best && score >= best.score) continue;
+    if (!horizontal && !inBeam && home && regionOf(c.el) !== home) score += 1200;
+    if (!best || score < best.score) best = { ...c, score, inBeam };
   }
   return best;
 }
@@ -238,7 +252,7 @@ function pickFirst(list) {
   if (main) return main;
   const big = content.filter((c) => area(c.rect) > 9000);
   const pool = big.length ? big : content.length ? content : inView.length ? inView : list;
-  return pool.reduce((a, b) => (a.rect.top * 2 + a.rect.left <= b.rect.top * 2 + b.rect.left ? a : b));
+  return least(pool, (c) => c.rect.top * 2 + c.rect.left);
 }
 
 // A row of links or buttons near the top with one that looks different: tabs.
@@ -270,13 +284,14 @@ function findTabs(list) {
 // Something opened on top of the page (a menu or a dialog), if any.
 function topLayer(ignored) {
   const marked = [...document.querySelectorAll('[aria-modal=true],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],dialog[open]')]
-    .filter((el) => !ignored.has(el) && isShown(el) && area(box(el)) > 400 && el.querySelector(SELECTOR));
+    .filter((el) => !ignored.has(el) && isShown(el) && area(box(el)) > 400);
   // Menus whose items have a role although the menu itself has none.
   for (const item of document.querySelectorAll('[role^=menuitem]')) {
     let p = parentOf(item);
     while (p && p.parentElement !== document.body && getComputedStyle(p).position === 'static') p = parentOf(p);
     if (p && !ignored.has(p) && !marked.includes(p) && isShown(item)) marked.push(p);
   }
+  const usable = marked.filter((m) => collect({ root: m, noGuess: true, all: true }).length);
   // Anything drawn outside the app's main container.
   const kids = [...document.body.children].filter((k) => !/^(SCRIPT|STYLE|LINK|IFRAME)$/.test(k.tagName));
   if (kids.length > 1) {
@@ -288,10 +303,9 @@ function topLayer(ignored) {
       // A small notice in a corner shouldn't hold the controller captive.
       const u = items.reduce((r, c) => ({ left: Math.min(r.left, c.rect.left), top: Math.min(r.top, c.rect.top), right: Math.max(r.right, c.rect.right), bottom: Math.max(r.bottom, c.rect.bottom) }), { left: 1e9, top: 1e9, right: 0, bottom: 0 });
       const covers = [...k.querySelectorAll('*')].slice(0, 40).some((e) => area(box(e)) > innerWidth * innerHeight * 0.5 && isShown(e));
-      if (covers || (items.length > 2 && area(u) > 8000)) marked.push(k);
+      if (covers || (items.length > 2 && area(u) > 8000)) usable.push(k);
     }
   }
-  const usable = marked.filter((m) => collect({ root: m, noGuess: true, all: true }).length);
   // The innermost, last drawn one is the one in front.
   return usable.reduce((a, b) => (!a || a.contains(b) || a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a), null);
 }

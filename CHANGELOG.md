@@ -1,5 +1,9 @@
 # What changed
 
+## Not released yet
+
+- Moving around takes about half the processing it did, and far less on long lists.
+
 ## 0.2.0
 
 - New: an experimental version for Linux handhelds such as the Steam Deck. It uses Google Chrome. See [Bumperr on Linux](docs/LINUX.md).

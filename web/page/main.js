@@ -2,6 +2,7 @@
 // Input goes out as real mouse and key events, sent by the app around us.
 const native = window.ipc && window.ipc.postMessage.bind(window.ipc);
 const post = (m) => { try { native(JSON.stringify(m)); } catch (e) { /* closing */ } };
+const mouse = (k, p, more) => post({ t: 'mouse', k, x: p.x * scale, y: p.y * scale, ...more });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (test, ms) => {
   const end = performance.now() + ms;
@@ -20,6 +21,12 @@ try {
     return real.call(this, action, fn);
   };
 } catch (e) { /* not available */ }
+// False if Plex hasn't registered a function for it.
+function askPlayer(action, more) {
+  const h = mediaHandlers[action];
+  if (h) h({ action, ...more });
+  return !!h;
+}
 
 const cfg = Object.assign({ swapAB: false, hover: true }, window.__BUMPERR_CONFIG__ || {});
 try { delete window.__BUMPERR_CONFIG__; } catch (e) { /* fine */ }
@@ -48,11 +55,11 @@ function watchMouse() {
     }, true);
   }
 }
-const keyDescribe = { Escape: 27, Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ' ': 32, x: 88, '/': 191 };
+const keyDescribe = { Escape: 27, Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ' ': 32, x: 88, '/': 191, '[': 219, ']': 221 };
 
 async function moveTo(x, y) {
   watchMouse();
-  const aim = (off = 0) => post({ t: 'mouse', k: 'move', x: (x + off) * scale, y: y * scale });
+  const aim = (off) => mouse('move', { x: x + off, y });
   // The browser only reports a move if the position changes.
   if (seenMove && Math.abs(seenMove.x - x) < 1.5 && Math.abs(seenMove.y - y) < 1.5) { aim(4); await sleep(20); }
   // Display scaling or page zoom can shift the target: measure and correct.
@@ -65,7 +72,7 @@ async function moveTo(x, y) {
     const want = { x: x + i % 2, y };
     if (Math.abs(seenMove.x - want.x) <= 2 && Math.abs(seenMove.y - want.y) <= 2) return true;
     const ratio = Math.hypot(want.x, want.y) / Math.max(1, Math.hypot(seenMove.x, seenMove.y));
-    if (odd && Math.abs(ratio / odd - 1) < 0.02) { scale = Math.min(5, Math.max(0.2, scale * ratio)); odd = 0; } else odd = ratio;
+    if (odd && Math.abs(ratio / odd - 1) < 0.02) { scale = clamp(scale * ratio, 0.2, 5); odd = 0; } else odd = ratio;
   }
   return true;
 }
@@ -77,9 +84,8 @@ function sendKey(key, mods) {
   }
 }
 async function clickAt(x, y, el) {
-  const real = await moveTo(x, y);
-  trusted = real;
-  if (real) { post({ t: 'mouse', k: 'click', x: x * scale, y: y * scale }); return; }
+  trusted = await moveTo(x, y);
+  if (trusted) { mouse('click', { x, y }); return; }
   const target = el || elementAt(x, y);
   if (target) { if (isText(target)) target.focus(); target.click(); }
 }
@@ -101,13 +107,10 @@ async function attempt(name, ways, check, wait = 500) {
 
 // ---- Player -----------------------------------------------------------------
 function bigVideo() {
-  for (const v of document.querySelectorAll('video')) {
-    const r = box(v);
-    if (v.readyState > 0 && area({ left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(innerWidth, r.right), bottom: Math.min(innerHeight, r.bottom) }) > innerWidth * innerHeight * 0.55 && isShown(v)) return v;
-  }
-  return null;
+  const screen = screenRect();
+  return [...document.querySelectorAll('video')].find((v) => v.readyState > 0 && area(clip(box(v), screen)) > area(screen) * 0.55 && isShown(v)) || null;
 }
-const media = () => bigVideo() || [...document.querySelectorAll('video,audio')].find((m) => !m.paused) || document.querySelector('video,audio');
+const media = (video = bigVideo()) => video || [...document.querySelectorAll('video,audio')].find((m) => !m.paused) || document.querySelector('video,audio');
 const neutral = () => { const a = activeElement(); if (a && a !== document.body && !isText(a)) a.blur(); };
 const controlling = () => performance.now() < controlsUntil;
 let wiggle = 0;
@@ -120,7 +123,7 @@ async function playPause() {
   if (!m) return;
   const was = m.paused;
   await attempt('playpause', [
-    () => { const h = mediaHandlers[was ? 'play' : 'pause']; if (!h) return false; h({ action: was ? 'play' : 'pause' }); return true; },
+    () => askPlayer(was ? 'play' : 'pause'),
     () => { neutral(); sendKey(' '); },
     () => { if (was) m.play(); else m.pause(); },
   ], () => m.paused !== was, 300);
@@ -132,13 +135,12 @@ async function seek(sign, big) {
   const t = m.currentTime;
   await attempt('seek', [
     () => { if (!bigVideo()) return false; neutral(); sendKey(sign > 0 ? 'ArrowRight' : 'ArrowLeft'); return true; },
-    () => { const h = mediaHandlers[sign > 0 ? 'seekforward' : 'seekbackward']; if (!h) return false; h({ action: sign > 0 ? 'seekforward' : 'seekbackward' }); return true; },
-    () => { m.currentTime = Math.max(0, Math.min(m.duration || 1e9, m.currentTime + (sign > 0 ? 30 : -10))); },
+    () => askPlayer(sign > 0 ? 'seekforward' : 'seekbackward'),
+    () => { m.currentTime = clamp(m.currentTime + (sign > 0 ? 30 : -10), 0, m.duration || 1e9); },
   ], () => (sign > 0 ? m.currentTime > t + 4 : m.currentTime < t - 1 || m.currentTime < 1) || m.seeking || !m.isConnected, 700);
 }
-async function skip(sign) {
-  const h = mediaHandlers[sign > 0 ? 'nexttrack' : 'previoustrack'];
-  if (h) { h({ action: sign > 0 ? 'nexttrack' : 'previoustrack' }); return; }
+function skip(sign) {
+  if (askPlayer(sign > 0 ? 'nexttrack' : 'previoustrack')) return;
   neutral();
   sendKey(sign > 0 ? 'ArrowRight' : 'ArrowLeft', 8);
 }
@@ -148,7 +150,7 @@ async function volume(sign) {
   const v = m.volume;
   await attempt('volume', [
     () => { if (!bigVideo()) return false; neutral(); sendKey(sign > 0 ? 'ArrowUp' : 'ArrowDown'); return true; },
-    () => { m.volume = Math.max(0, Math.min(1, m.volume + sign * 0.08)); },
+    () => { m.volume = clamp(m.volume + sign * 0.08, 0, 1); },
   ], () => m.volume !== v || (sign > 0 ? v >= 1 : v <= 0), 250);
   ui.toast(`Volume ${Math.round(m.volume * 100)}%`, 900);
 }
@@ -184,7 +186,7 @@ async function leavePlayer() {
     // First what a person would press. Plex's stop handler can leave a live
     // channel half closed, so it only comes second.
     () => playerButton((l) => named(l, /close|stop|exit/i, /full|caption|subtitle/i)),
-    () => { const h = mediaHandlers.stop; if (!h) return false; h({ action: 'stop' }); return true; },
+    () => askPlayer('stop'),
     () => { neutral(); sendKey('Escape'); setTimeout(() => sendKey('x'), 60); },
     // Whatever it's called, the way out of a player is at the top left.
     () => playerButton((l) => l.filter((c) => c.rect.top < innerHeight * 0.2 && c.rect.left < innerWidth * 0.2)[0]),
@@ -204,9 +206,7 @@ const alive = (f) => !!f && f.el.isConnected && isShown(f.el) && area(box(f.el))
 function items(freeAxis) {
   const layer = topLayer(ignoredLayers);
   const player = !layer && !!bigVideo();
-  const list = collect({ root: layer || document, freeAxis, from: focus && focus.el, all: !!layer || player });
-  if (layer && !list.length) return { layer: null, list: collect({ freeAxis, from: focus && focus.el }) };
-  return { layer, list };
+  return { layer, list: collect({ root: layer || document, freeAxis, from: focus && focus.el, all: !!layer || player }) };
 }
 
 let hoverTimer = 0;
@@ -251,6 +251,7 @@ function follow() {
 addEventListener('scroll', () => { if (ringWanted) follow(); }, { capture: true, passive: true });
 addEventListener('resize', () => { if (ringWanted) follow(); });
 
+const nearest = (list, p) => least(list, (c) => distance(mid(c.rect), p));
 // Lists reuse and replace their elements while scrolling. Find the same item
 // again by its link or label, or else whatever is in the same spot.
 function recover() {
@@ -258,13 +259,11 @@ function recover() {
   if (!focus) return false;
   const { list } = items();
   let c = list.find((i) => keyOf(i.el) === focus.key && focus.key !== '|');
-  if (!c && list.length) {
-    const m = mid(focus.rect);
-    const d = (i) => { const n = mid(i.rect); return Math.hypot(n.x - m.x, n.y - m.y); };
-    c = list.reduce((a, b) => (d(a) <= d(b) ? a : b));
-    if (d(c) > innerWidth * 0.3) c = null;
+  if (!c) {
+    c = nearest(list, mid(focus.rect));
+    if (c && distance(mid(c.rect), mid(focus.rect)) > innerWidth * 0.3) c = null;
   }
-  setFocus(c || null, { still: true });
+  setFocus(c, { still: true });
   return !!c;
 }
 
@@ -276,11 +275,8 @@ function startFocus() {
   if (c) setFocus(c);
   return !!c;
 }
-const playerFirst = (list) => {
-  // The middle of the bottom bar is where every player puts play and pause.
-  const d = (c) => { const m = mid(c.rect); return Math.abs(m.x - innerWidth / 2) + Math.abs(m.y - innerHeight) * 1.5; };
-  return list.length ? list.reduce((a, b) => (d(a) <= d(b) ? a : b)) : null;
-};
+// The middle of the bottom bar is where every player puts play and pause.
+const playerFirst = (list) => least(list, (c) => { const m = mid(c.rect); return Math.abs(m.x - innerWidth / 2) + Math.abs(m.y - innerHeight) * 1.5; });
 
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 let cameFrom = null; // { el, to, dir }: the opposite direction undoes a step
@@ -292,43 +288,39 @@ async function move(dir, repeat) {
     if (!recover()) { if (!startFocus()) scrollPage(dir === 'up' ? -1 : 1, 0.5); return; }
     const axis = dir === 'left' || dir === 'right' ? 'x' : 'y';
     const sign = dir === 'right' || dir === 'down' ? 1 : -1;
-    const layer = items().layer;
-    if (layer && !layer.contains(focus.el)) { startFocus(); return; }
+    const [at, size, length] = axis === 'x' ? ['scrollLeft', 'clientWidth', 'scrollWidth'] : ['scrollTop', 'clientHeight', 'scrollHeight'];
     for (let round = 0; round < 3; round += 1) {
       if (!alive(focus) && !recover()) return;
-      const { list } = items(axis);
+      const { layer, list } = items(axis);
+      if (layer && !layer.contains(focus.el)) { startFocus(); return; }
       const here = focus.el;
       const undo = cameFrom && cameFrom.to === here && cameFrom.dir === OPPOSITE[dir] && cameFrom.el.isConnected && regionOf(cameFrom.el) !== regionOf(here) && list.find((c) => c.el === cameFrom.el);
       const next = undo ? { ...undo, inBeam: true } : pickNext({ el: here, rect: box(here) }, list, dir);
       const go = () => { cameFrom = { el: here, to: next.el, dir }; setFocus(next, { repeat }); };
       if (undo) { go(); return; }
-      const s = scrollerOf(focus.el, axis);
-      const room = s && (axis === 'x'
-        ? (sign > 0 ? s.scrollLeft + s.clientWidth < s.scrollWidth - 4 : s.scrollLeft > 4)
-        : (sign > 0 ? s.scrollTop + s.clientHeight < s.scrollHeight - 4 : s.scrollTop > 4));
+      const s = scrollerOf(here, axis);
+      const room = s && (sign > 0 ? s[at] + s[size] < s[length] - 4 : s[at] > 4);
       const leaving = next && s && !s.contains(next.el);
       if (next && !(room && (leaving || !next.inBeam && axis === 'x'))) { go(); return; }
       if (!room) { if (next && (axis === 'y' || next.inBeam || !canScroll(s, 'x'))) go(); return; }
       // More of the list exists but isn't built yet: bring it in and look again.
-      const step = (axis === 'x' ? s.clientWidth : s.clientHeight) * 0.6 * sign;
-      s.scrollBy({ left: axis === 'x' ? step : 0, top: axis === 'y' ? step : 0, behavior: 'instant' });
+      s.scrollBy({ [axis === 'x' ? 'left' : 'top']: s[size] * 0.6 * sign, behavior: 'instant' });
       await sleep(140);
     }
   } finally { moving = false; }
 }
 
 function scrollPage(sign, amount) {
-  const s = (focus && alive(focus) && scrollerOf(focus.el, 'y')) || [...document.querySelectorAll('div,main')].filter((e) => canScroll(e, 'y')).sort((a, b) => area(box(b)) - area(box(a)))[0] || document.scrollingElement;
+  const s = (alive(focus) && scrollerOf(focus.el, 'y')) || least([...document.querySelectorAll('div,main')].filter((e) => canScroll(e, 'y')), (e) => -area(box(e))) || document.scrollingElement;
   s.scrollBy({ top: sign * s.clientHeight * amount, behavior: 'smooth' });
   if (!focus) return;
-  const was = focus.rect;
+  const was = mid(focus.rect);
   setTimeout(() => {
     if (!focus) return;
-    if (alive(focus) && focus.el.getBoundingClientRect().top > 0 && focus.el.getBoundingClientRect().bottom < innerHeight) return;
-    const { list } = items();
-    const m = mid(was);
-    const inside = list.filter((c) => s.contains(c.el));
-    if (inside.length) setFocus(inside.reduce((a, b) => (Math.hypot(mid(a.rect).x - m.x, mid(a.rect).y - m.y) <= Math.hypot(mid(b.rect).x - m.x, mid(b.rect).y - m.y) ? a : b)));
+    const r = box(focus.el);
+    if (alive(focus) && r.top > 0 && r.bottom < innerHeight) return;
+    const c = nearest(items().list.filter((i) => s.contains(i.el)), was);
+    if (c) setFocus(c);
   }, 420);
 }
 
@@ -468,10 +460,10 @@ async function itemAction(kind) {
   let target;
   if (kind === 'menu') target = menuButton;
   else {
-    const c = mid(box(el));
-    const d = (b) => { const m = mid(box(b)); return Math.hypot(m.x - c.x, m.y - c.y); };
-    const near = extras.filter((b) => b !== menuButton).sort((a, b) => d(a) - d(b))[0];
-    if (near && d(near) < Math.min(box(el).right - box(el).left, box(el).bottom - box(el).top) * 0.25) target = near;
+    const r = box(el);
+    const off = (b) => distance(mid(box(b)), mid(r));
+    const near = least(extras.filter((b) => b !== menuButton), off);
+    if (near && off(near) < Math.min(r.right - r.left, r.bottom - r.top) * 0.25) target = near;
   }
   if (target) {
     visited.set(location.href, { key: focus.key });
@@ -480,7 +472,7 @@ async function itemAction(kind) {
     await clickAt(m.x, m.y, target);
     afterClick();
   } else if (kind === 'play') await select();
-  else if (p) { post({ t: 'mouse', k: 'context', x: p.x * scale, y: p.y * scale }); afterClick(); }
+  else if (p) { mouse('context', p); afterClick(); }
 }
 
 async function switchTab(sign) {
@@ -499,20 +491,21 @@ function setPointerMode(on) {
   if (pointerMode === on) return;
   pointerMode = on;
   if (on) {
-    if (focus && alive(focus)) pointer = mid(box(focus.el));
+    if (alive(focus)) pointer = mid(box(focus.el));
     ui.ring(null); ui.pointer(pointer);
     ui.toast('Pointer: left stick moves, A clicks, right stick scrolls. Press the right stick again to leave.');
   } else { ui.pointer(null); setFocus(null); }
 }
+const inside = (p) => ({ x: clamp(p.x, 1, innerWidth - 2), y: clamp(p.y, 1, innerHeight - 2) });
 function movePointer(dx, dy) {
-  pointer = { x: Math.max(1, Math.min(innerWidth - 2, pointer.x + dx)), y: Math.max(1, Math.min(innerHeight - 2, pointer.y + dy)) };
+  pointer = inside({ x: pointer.x + dx, y: pointer.y + dy });
   ui.pointer(pointer);
   const t = performance.now();
-  if (t - pointerSent > 30) { pointerSent = t; post({ t: 'mouse', k: 'move', x: pointer.x * scale, y: pointer.y * scale }); }
+  if (t - pointerSent > 30) { pointerSent = t; mouse('move', pointer); }
 }
 function wheel(dx, dy) {
-  const p = pointerMode ? pointer : focus && alive(focus) ? mid(box(focus.el)) : { x: innerWidth * 0.55, y: innerHeight * 0.6 };
-  post({ t: 'mouse', k: 'wheel', x: Math.max(1, Math.min(innerWidth - 2, p.x)) * scale, y: Math.max(1, Math.min(innerHeight - 2, p.y)) * scale, dx, dy });
+  const p = pointerMode ? pointer : alive(focus) ? mid(box(focus.el)) : { x: innerWidth * 0.55, y: innerHeight * 0.6 };
+  mouse('wheel', inside(p), { dx, dy });
 }
 
 // ---- Commands ---------------------------------------------------------------
@@ -520,34 +513,42 @@ let byPad = false;
 const busy = new Set();
 async function once(name, fn) { if (busy.has(name)) return; busy.add(name); try { await fn(); } finally { busy.delete(name); } }
 
+// Each with the name under which only one runs at a time.
+const MEDIA = {
+  playpause: ['play', playPause], fwd: ['seek', () => seek(1)], rew: ['seek', () => seek(-1)], next: ['skip', () => skip(1)], prev: ['skip', () => skip(-1)],
+  stop: ['back', () => bigVideo() && leavePlayer()], volup: ['vol', () => volume(1)], voldown: ['vol', () => volume(-1)],
+};
+const IN_PLAYER = {
+  a: MEDIA.playpause, x: MEDIA.playpause, b: ['back', back], left: MEDIA.rew, right: MEDIA.fwd, lb: MEDIA.prev, rb: MEDIA.next,
+  lt: ['seek', () => seek(-1, true)], rt: ['seek', () => seek(1, true)], up: ['wake', showControls], down: ['wake', showControls],
+};
+const IN_LISTS = {
+  a: ['ok', select], b: ['back', back], x: ['ok', () => itemAction('play')], y: ['ok', () => itemAction('menu')], view: ['search', search],
+  lb: ['tab', () => switchTab(-1)], rb: ['tab', () => switchTab(1)], lt: ['scroll', () => scrollPage(-1, 0.8)], rt: ['scroll', () => scrollPage(1, 0.8)],
+};
+// Phone commands that are the same as a button.
+const AS_BUTTON = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b', info: 'y', playitem: 'x', search: 'view', tabprev: 'lb', tabnext: 'rb', home: 'l3', pointer: 'r3' };
+
 function press(name, repeat) {
   lastUsed = performance.now();
   clicks += 1;
   hideMouse(true);
   if (ui.list.isOpen) { ui.list.button(name); return; }
   if (ui.keyboard.isOpen) { ui.keyboard.button(name); return; }
-  const dir = name === 'up' || name === 'down' || name === 'left' || name === 'right';
+  const dir = name in OPPOSITE;
   if (name === 'menu') { post({ t: 'menu' }); return; }
   if (name === 'r3') { setPointerMode(!pointerMode); return; }
   if (name === 'l3') { goHome(); return; }
-  if (name === 'view') { once('search', search); return; }
+  if (name === 'view') { once(...IN_LISTS.view); return; }
   if (sliding && (name === 'left' || name === 'right')) { sendKey(name === 'left' ? 'ArrowLeft' : 'ArrowRight'); return; }
   if (sliding && (dir || name === 'a')) { sliding.blur(); sliding = null; if (name === 'a') return; }
   if (pointerMode) {
     if (name === 'a') { once('ok', async () => { await clickAt(pointer.x, pointer.y); await sleep(80); if (field()) openKeyboard(); }); return; }
-    if (dir) { setPointerMode(false); } else if (name === 'b') { once('back', back); return; }
+    if (dir) { setPointerMode(false); } else if (name === 'b') { once(...IN_LISTS.b); return; }
   }
-  const video = bigVideo();
-  if (video && !topLayer(ignoredLayers)) { playerPress(name, repeat, dir); return; }
+  if (bigVideo() && !topLayer(ignoredLayers)) { playerPress(name, repeat, dir); return; }
   if (dir) move(name, repeat);
-  else if (name === 'a') once('ok', select);
-  else if (name === 'b') once('back', back);
-  else if (name === 'x') once('ok', () => itemAction('play'));
-  else if (name === 'y') once('ok', () => itemAction('menu'));
-  else if (name === 'lb') once('tab', () => switchTab(-1));
-  else if (name === 'rb') once('tab', () => switchTab(1));
-  else if (name === 'lt') scrollPage(-1, 0.8);
-  else if (name === 'rt') scrollPage(1, 0.8);
+  else if (IN_LISTS[name]) once(...IN_LISTS[name]);
 }
 
 function playerPress(name, repeat, dir) {
@@ -556,27 +557,19 @@ function playerPress(name, repeat, dir) {
   const offer = !inControls && name === 'a' && offered();
   if (offer) { setFocus(offer, { still: true }); once('ok', async () => { await select(); setFocus(null); }); return; }
   if (inControls) controlsUntil = performance.now() + 9000;
-  if (dir) {
-    if (inControls) { move(name, repeat); return; }
-    if (name === 'left') { once('seek', () => seek(-1)); return; }
-    if (name === 'right') { once('seek', () => seek(1)); return; }
-    once('wake', async () => {
-      await wakeControls();
-      const buttons = () => items().list.filter((c) => c.el.matches('button,[role=button]'));
-      if (!await until(() => buttons().length > 1, 800)) return;
-      await steady(buttons()[0]?.el || document.body);
-      controlsUntil = performance.now() + 9000;
-      setFocus(null);
-      startFocus();
-    });
-  } else if (name === 'a') { if (inControls) once('ok', select); else once('play', playPause); }
-  else if (name === 'b') once('back', back);
-  else if (name === 'x') once('play', playPause);
+  if (inControls && dir) move(name, repeat);
+  else if (inControls && name === 'a') once(...IN_LISTS.a);
   else if (name === 'y') press('down');
-  else if (name === 'lb') once('skip', () => skip(-1));
-  else if (name === 'rb') once('skip', () => skip(1));
-  else if (name === 'lt' && !repeat) once('seek', () => seek(-1, true));
-  else if (name === 'rt' && !repeat) once('seek', () => seek(1, true));
+  else if (IN_PLAYER[name] && !(repeat && /^[lr]t$/.test(name))) once(...IN_PLAYER[name]);
+}
+async function showControls() {
+  await wakeControls();
+  const buttons = () => items().list.filter((c) => c.el.matches('button,[role=button]'));
+  if (!await until(() => buttons().length > 1, 800)) return;
+  await steady(buttons()[0]?.el || document.body);
+  controlsUntil = performance.now() + 9000;
+  setFocus(null);
+  startFocus();
 }
 function offered() {
   const v = bigVideo();
@@ -595,22 +588,14 @@ function goHome() {
 function command(m) {
   if (!m || typeof m !== 'object') return;
   byPad = m.from === 'menu';
-  const simple = { up: 'up', down: 'down', left: 'left', right: 'right', ok: 'a', back: 'b', info: 'y', playitem: 'x', search: 'view', tabprev: 'lb', tabnext: 'rb', home: 'l3', pointer: 'r3' };
   if (m.c === 'config') { if (typeof m.swapAB === 'boolean') cfg.swapAB = m.swapAB; if (typeof m.hover === 'boolean') cfg.hover = m.hover; return; }
   if (m.c === 'pause') { paused = !!m.on; pads.reset(); if (!paused) { byPad = true; if (focus) { ringWanted = true; follow(); } } else ui.ring(null); return; }
-  if (simple[m.c]) { press(simple[m.c], !!m.r); return; }
+  if (Object.hasOwn(AS_BUTTON, m.c)) { press(AS_BUTTON[m.c], !!m.r); return; }
   lastUsed = performance.now();
+  if (Object.hasOwn(MEDIA, m.c)) { once(...MEDIA[m.c]); return; }
   switch (m.c) {
-    case 'playpause': once('play', playPause); break;
-    case 'fwd': once('seek', () => seek(1)); break;
-    case 'rew': once('seek', () => seek(-1)); break;
-    case 'next': once('skip', () => skip(1)); break;
-    case 'prev': once('skip', () => skip(-1)); break;
-    case 'stop': if (bigVideo()) once('back', leavePlayer); break;
-    case 'volup': once('vol', () => volume(1)); break;
-    case 'voldown': once('vol', () => volume(-1)); break;
     case 'mute': { const v = media(); if (v) { v.muted = !v.muted; ui.toast(v.muted ? 'Muted' : 'Sound on', 900); } break; }
-    case 'seekto': { const v = media(); if (v && Number.isFinite(m.to) && v.duration) { const h = mediaHandlers.seekto; if (h) h({ action: 'seekto', seekTime: m.to }); else v.currentTime = Math.max(0, Math.min(v.duration - 1, m.to)); } break; }
+    case 'seekto': { const v = media(); if (v && Number.isFinite(m.to) && v.duration) { if (!askPlayer('seekto', { seekTime: m.to })) v.currentTime = clamp(m.to, 0, v.duration - 1); } break; }
     case 'move': if (Number.isFinite(m.dx) && Number.isFinite(m.dy)) { if (!pointerMode) setPointerMode(true); movePointer(m.dx, m.dy); } break;
     case 'click': if (pointerMode) press('a'); break;
     case 'wheel': if (Number.isFinite(m.dy)) wheel(0, m.dy); break;
@@ -657,7 +642,7 @@ function tick() {
     if (p) { wiggle = 1 - wiggle; moveTo(p.x + wiggle, p.y); }
   } else if (video && focus && !topLayer(ignoredLayers)) setFocus(null);
   else if (!video && focus && !alive(focus)) recover();
-  const m = media();
+  const m = media(video);
   const meta = navigator.mediaSession && navigator.mediaSession.metadata;
   const f = field();
   const s = {

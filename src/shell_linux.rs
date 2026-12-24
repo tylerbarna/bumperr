@@ -277,14 +277,10 @@ impl Chrome {
                 }
             }
             "Runtime.executionContextDestroyed" => {
-                if let Some(t) = self.tab(&session) {
-                    t.contexts.remove(&p["executionContextId"].as_i64().unwrap_or(-1));
-                }
+                self.tab(&session).and_then(|t| t.contexts.remove(&p["executionContextId"].as_i64()?));
             }
             "Runtime.executionContextsCleared" => {
-                if let Some(t) = self.tab(&session) {
-                    t.contexts.clear();
-                }
+                self.tab(&session).into_iter().for_each(|t| t.contexts.clear());
             }
             "Runtime.bindingCalled" => {
                 let is_menu = self.menu.as_ref().is_some_and(|t| t.session == session);
@@ -434,8 +430,8 @@ impl Shell for Chrome {
     fn page_script(&self, js: &str) {
         self.to(&self.page, "Runtime.evaluate", json!({ "expression": js }));
     }
-    fn page_input(&self, method: &str, params: &str) {
-        self.to(&self.page, method, serde_json::from_str(params).unwrap_or_default());
+    fn page_input(&self, method: &str, params: Value) {
+        self.to(&self.page, method, params);
     }
     /// Steam's Gaming Mode hides an idle pointer itself.
     fn park_cursor(&self) {}
