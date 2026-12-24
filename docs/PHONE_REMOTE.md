@@ -1,0 +1,35 @@
+# Phone remote
+
+Your phone's browser becomes a remote: a D-pad, a touchpad, playback buttons, volume, what is playing, and your phone's keyboard for searching and signing in.
+
+## Add a phone
+
+1. Connect the phone to the same Wi-Fi as the handheld. A guest network usually doesn't work.
+2. On the handheld, press **Menu** and open **Phone remote**. Turn it on.
+3. The first time, Windows asks whether the app may use the network. Allow it on **private networks**. This window needs the touchscreen, and it can appear behind the app.
+4. Choose **Add a phone**, point the phone's camera at the code and open the link.
+
+Each code works for one phone, for five minutes. For another phone, make a new code.
+
+## Put it on the home screen
+
+- **iPhone:** in Safari, choose **Share › Add to Home Screen**. Do this after the remote says **Connected**, because the icon remembers that exact address.
+- **Android:** in Chrome, choose **⋮ › Add to Home screen**. It opens in the browser.
+
+## Use it
+
+- **Touchpad** changes the D-pad into a touchpad for a mouse pointer. Tap to click, and use two fingers to scroll.
+- **Type here** appears when a text field is selected on the handheld.
+- **Play item** and **Options** are the X and Y buttons: play the selected item, or open its menu.
+
+## Remove a phone
+
+On the handheld: **Menu › Phone remote**, then choose the phone. It is disconnected at once.
+
+## It doesn't connect
+
+1. Is the app open on the handheld, and is the remote turned on?
+2. Are both on the same Wi-Fi? Turn off mobile data or a VPN on the phone to be sure.
+3. Is the handheld's Wi-Fi set to **Private**? In Windows: **Settings › Network & internet › Wi-Fi › your network**.
+4. Did you close or decline Windows' question about network access? Windows then blocks the app. Open **Windows Security › Firewall & network protection › Allow an app through firewall**, choose **Change settings**, and tick **Private** for **plex-for-handhelds.exe**.
+5. **It worked before and then stopped:** the router may have given the handheld another number. Add the phone again, or reserve an address for the handheld in your router. You can also set **Address in the code** to **Name**. That survives such changes, but not every phone can find a device by name.

@@ -5,9 +5,10 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
 
 test('phone remote', async (t) => {
-  const app = spawn(new URL('../target/debug/plex-for-handhelds', import.meta.url).pathname, { env: { ...process.env, PFH_REMOTE_ONLY: '1' } });
+  const app = spawn(fileURLToPath(new URL(`../target/debug/plex-for-handhelds${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url)), { env: { ...process.env, PFH_REMOTE_ONLY: '1' } });
   const lines = [];
   createInterface({ input: app.stdout }).on('line', (l) => lines.push(l));
   const wait = async (f, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const l = lines.find(f); if (l) return l; await new Promise((r) => setTimeout(r, 20)); } throw new Error(`nothing matched; got ${lines.slice(-5)}`); };
@@ -58,6 +59,7 @@ test('phone remote', async (t) => {
       assert.equal(await page.textContent('#title'), s.title, 'shown as text, not as markup');
       assert.equal(await page.textContent('#at'), '1:05'); assert.equal(await page.textContent('#of'), '1:01:40');
       assert.equal(await page.getAttribute('#text', 'type'), 'password');
+      tell(`state ${JSON.stringify({ ...s, title: 'A Film You Like', secret: false })}`); await page.waitForFunction(() => /Like/.test(document.querySelector('#title').textContent));
       await page.screenshot({ path: 'test-results/phone.png' });
       await page.fill('#text', 'pä ss'); await page.tap('#typing button[type=submit]');
       await wait((l) => l === '{"c":"text","s":"pä ss"}');

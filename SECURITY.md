@@ -1,0 +1,39 @@
+# Security and privacy
+
+## Report a problem
+
+Please use **Security › Report a vulnerability** on this project's GitHub page, not a public issue.
+
+## Privacy
+
+The app has no account, no tracking and no server of its own. It connects to:
+
+- Plex, and what Plex's web app connects to, such as your own server
+- the sign-in page of Google, Apple or Facebook, if you choose to use it
+- phones you added, on your home network
+
+Your Plex sign-in is kept by WebView2 in `%LOCALAPPDATA%\PlexForHandhelds\Profile`, as in a browser. The app never reads it.
+
+## What Plex's page can and can't do
+
+- Only `plex.tv` and those sign-in pages load inside the app, only over HTTPS. Other links open in your normal browser.
+- The page can ask the app for four things: move or click the mouse inside the page, press one of 13 keys, type text, and open the app's menu. It can't reach your files, start programs or change settings.
+- The app's menu, including the pairing code, runs in a separate web view that the page can't see.
+- Camera, microphone, location, notifications and downloads are refused.
+
+## The phone remote
+
+It is off until you turn it on. While it is on, the app listens on port 48710.
+
+- **Only the home network:** requests from public internet addresses are ignored. Requests made through another website are refused.
+- **Pairing:** the code contains a random 256-bit key. It works once, for five minutes. The phone then gets a new key of its own, so a photo of a used code is worthless. You can remove each phone.
+- **Every message** is encrypted and checked with XSalsa20-Poly1305 (NaCl), with new keys for each connection. Messages can't be read, changed, repeated or reordered without the key. The phone page uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js).
+- **A fixed list of commands.** A phone can press buttons, move the pointer, seek, and type into a field that is already selected. Text never triggers shortcuts.
+- **Stored keys** are encrypted by Windows for your user account.
+- After several failed attempts, a device has to wait a minute.
+
+### Its limits
+
+- **The page itself comes over plain HTTP.** A home device can't get a certificate that phones trust, and phones block the usual workaround. Someone who can actively change traffic on your Wi-Fi while the phone loads the page could replace the page and get that phone's key. They could then control Plex in this app, and nothing else on the handheld. Use the remote only on a network you trust, and turn it off elsewhere.
+- **The phone's key is in the address of the page**, because an iPhone passes nothing else on to a home screen icon. Don't share that link or a screenshot of the address.
+- Anyone holding a paired, unlocked phone can use it, like any remote.

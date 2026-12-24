@@ -7,7 +7,10 @@
 //! nobody without the key can read, change, repeat or reorder them.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
-use crypto_secretbox::{aead::{generic_array::GenericArray, Aead}, KeyInit, XSalsa20Poly1305};
+use crypto_secretbox::{
+    aead::{generic_array::GenericArray, Aead},
+    KeyInit, XSalsa20Poly1305,
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha512};
 
@@ -18,8 +21,12 @@ pub fn random<const N: usize>() -> [u8; N] {
     getrandom::fill(&mut b).expect("the system has no random numbers");
     b
 }
-pub fn encode(b: &[u8]) -> String { B64.encode(b) }
-pub fn decode<const N: usize>(s: &str) -> Option<[u8; N]> { B64.decode(s).ok()?.try_into().ok() }
+pub fn encode(b: &[u8]) -> String {
+    B64.encode(b)
+}
+pub fn decode<const N: usize>(s: &str) -> Option<[u8; N]> {
+    B64.decode(s).ok()?.try_into().ok()
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Device {
@@ -30,12 +37,18 @@ pub struct Device {
 }
 
 impl Device {
-    pub fn new() -> Self { Self { id: encode(&random::<9>()), name: String::new(), key: random() } }
+    pub fn new() -> Self {
+        Self { id: encode(&random::<9>()), name: String::new(), key: random() }
+    }
     /// What goes after the # in the pairing address. Browsers never send it.
-    pub fn secret(&self) -> String { format!("{}.{}", self.id, encode(&self.key)) }
+    pub fn secret(&self) -> String {
+        format!("{}.{}", self.id, encode(&self.key))
+    }
 }
 
-fn save_key<S: Serializer>(k: &Key, s: S) -> Result<S::Ok, S::Error> { s.serialize_str(&B64.encode(protect(k))) }
+fn save_key<S: Serializer>(k: &Key, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&B64.encode(protect(k)))
+}
 fn load_key<'de, D: Deserializer<'de>>(d: D) -> Result<Key, D::Error> {
     let raw = B64.decode(String::deserialize(d)?).map_err(serde::de::Error::custom)?;
     unprotect(&raw).and_then(|k| k.try_into().ok()).ok_or_else(|| serde::de::Error::custom("unreadable key"))
@@ -44,12 +57,18 @@ fn load_key<'de, D: Deserializer<'de>>(d: D) -> Result<Key, D::Error> {
 /// Windows encrypts the stored keys for this user account.
 #[cfg(windows)]
 fn dpapi(data: &[u8], lock: bool) -> Option<Vec<u8>> {
-    use windows::Win32::{Foundation::{LocalFree, HLOCAL}, Security::Cryptography::*};
+    use windows::Win32::{
+        Foundation::{LocalFree, HLOCAL},
+        Security::Cryptography::*,
+    };
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe {
-        let r = if lock { CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }
-            else { CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) };
+        let r = if lock {
+            CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        } else {
+            CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        };
         r.ok()?;
         let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
         LocalFree(Some(HLOCAL(out.pbData as *mut _)));
@@ -57,22 +76,38 @@ fn dpapi(data: &[u8], lock: bool) -> Option<Vec<u8>> {
     }
 }
 #[cfg(windows)]
-fn protect(k: &[u8]) -> Vec<u8> { dpapi(k, true).unwrap_or_default() }
+fn protect(k: &[u8]) -> Vec<u8> {
+    dpapi(k, true).unwrap_or_default()
+}
 #[cfg(windows)]
-fn unprotect(b: &[u8]) -> Option<Vec<u8>> { dpapi(b, false) }
+fn unprotect(b: &[u8]) -> Option<Vec<u8>> {
+    dpapi(b, false)
+}
 #[cfg(not(windows))]
-fn protect(k: &[u8]) -> Vec<u8> { k.to_vec() }
+fn protect(k: &[u8]) -> Vec<u8> {
+    k.to_vec()
+}
 #[cfg(not(windows))]
-fn unprotect(b: &[u8]) -> Option<Vec<u8>> { Some(b.to_vec()) }
+fn unprotect(b: &[u8]) -> Option<Vec<u8>> {
+    Some(b.to_vec())
+}
 
 fn derive(label: &[u8; 8], key: &Key, server: &[u8; 16], client: &[u8; 16]) -> XSalsa20Poly1305 {
     let mut h = Sha512::new();
-    h.update(label); h.update(key); h.update(server); h.update(client);
+    h.update(label);
+    h.update(key);
+    h.update(server);
+    h.update(client);
     XSalsa20Poly1305::new(GenericArray::from_slice(&h.finalize()[..32]))
 }
 
 /// One protected connection, seen from the handheld.
-pub struct Session { incoming: XSalsa20Poly1305, outgoing: XSalsa20Poly1305, received: u64, sent: u64 }
+pub struct Session {
+    incoming: XSalsa20Poly1305,
+    outgoing: XSalsa20Poly1305,
+    received: u64,
+    sent: u64,
+}
 
 fn nonce(n: u64) -> [u8; 24] {
     let mut b = [0; 24];
@@ -82,7 +117,12 @@ fn nonce(n: u64) -> [u8; 24] {
 
 impl Session {
     pub fn new(key: &Key, server: &[u8; 16], client: &[u8; 16]) -> Self {
-        Self { incoming: derive(b"pfh1 c2s", key, server, client), outgoing: derive(b"pfh1 s2c", key, server, client), received: 0, sent: 0 }
+        Self {
+            incoming: derive(b"pfh1 c2s", key, server, client),
+            outgoing: derive(b"pfh1 s2c", key, server, client),
+            received: 0,
+            sent: 0,
+        }
     }
     pub fn open(&mut self, sealed: &[u8]) -> Option<Vec<u8>> {
         let plain = self.incoming.decrypt(GenericArray::from_slice(&nonce(self.received)), sealed).ok()?;
@@ -90,7 +130,8 @@ impl Session {
         Some(plain)
     }
     pub fn seal(&mut self, plain: &[u8]) -> Vec<u8> {
-        let out = self.outgoing.encrypt(GenericArray::from_slice(&nonce(self.sent)), plain).expect("sealing can't fail");
+        let out =
+            self.outgoing.encrypt(GenericArray::from_slice(&nonce(self.sent)), plain).expect("sealing can't fail");
         self.sent += 1;
         out
     }

@@ -1,0 +1,15 @@
+name: Something doesn't work
+description: A button, a page or the phone remote
+body:
+  - type: input
+    id: device
+    attributes: { label: Device and controller, placeholder: ROG Ally X with its own controls }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: At the bottom of the app's menu }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: Where in Plex you were, which button you pressed, and what you expected. Please hide names and addresses in screenshots. }
+    validations: { required: true }

@@ -1,21 +1,15 @@
 {
-  "name": "plex-for-handhelds",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs",
-    "test": "tests"
-  },
+  "name": "plex-for-handhelds-tests",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Test tools only. The app itself is built with Cargo and contains no npm packages except TweetNaCl.js.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "cargo test && cargo build && node --test --test-concurrency=3 tests/*.test.mjs",
+    "test:live": "node tests/live.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "devDependencies": {
-    "playwright": "^1.66.1",
-    "tweetnacl": "^1.0.3"
+    "playwright": "1.66.1",
+    "tweetnacl": "1.0.3"
   }
 }

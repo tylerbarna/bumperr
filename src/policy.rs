@@ -25,6 +25,7 @@ pub fn is_allowed(url: &str) -> bool {
 }
 
 /// Ordinary web links may open in the normal browser. No other kinds of link.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn may_open_outside(url: &str) -> bool {
     https_host(url).is_some() && url.len() < 2000 && !url.chars().any(|c| c.is_control() || c == '"' || c == ' ')
 }
@@ -35,12 +36,22 @@ mod tests {
 
     #[test]
     fn only_plex_and_its_sign_in_pages() {
-        for ok in [HOME, "https://app.plex.tv/auth#?x=1", "https://plex.tv/link", "https://accounts.google.com/o/oauth2"] {
+        for ok in
+            [HOME, "https://app.plex.tv/auth#?x=1", "https://plex.tv/link", "https://accounts.google.com/o/oauth2"]
+        {
             assert!(is_allowed(ok), "{ok}");
         }
         for bad in [
-            "http://app.plex.tv/desktop", "https://app.plex.tv.evil.com/", "https://evilplex.tv/", "https://app.plex.tv@evil.com/",
-            "https://app.plex.tv:8443/", "file:///C:/Windows/win.ini", "javascript:alert(1)", "https://google.com/", "", "data:text/html,x",
+            "http://app.plex.tv/desktop",
+            "https://app.plex.tv.evil.com/",
+            "https://evilplex.tv/",
+            "https://app.plex.tv@evil.com/",
+            "https://app.plex.tv:8443/",
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+            "https://google.com/",
+            "",
+            "data:text/html,x",
         ] {
             assert!(!is_allowed(bad), "{bad}");
         }
@@ -49,7 +60,9 @@ mod tests {
     #[test]
     fn outside_links_are_plain_https() {
         assert!(may_open_outside("https://example.com/a?b=c"));
-        for bad in ["file:///C:/x.exe", "ms-settings:", "https://example.com/\" & calc", "C:\\x.exe", "http://example.com"] {
+        for bad in
+            ["file:///C:/x.exe", "ms-settings:", "https://example.com/\" & calc", "C:\\x.exe", "http://example.com"]
+        {
             assert!(!may_open_outside(bad), "{bad}");
         }
     }

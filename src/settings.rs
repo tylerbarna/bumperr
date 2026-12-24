@@ -29,12 +29,21 @@ fn readable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Device>, D::Er
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { fullscreen: true, zoom: 100, swap_ab: false, remote: false, remote_by_name: false, welcomed: false, devices: vec![] }
+        Self {
+            fullscreen: true,
+            zoom: 100,
+            swap_ab: false,
+            remote: false,
+            remote_by_name: false,
+            welcomed: false,
+            devices: vec![],
+        }
     }
 }
 
 pub fn folder() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(std::env::temp_dir);
     // The tests use a folder of their own, never the user's.

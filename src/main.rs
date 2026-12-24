@@ -20,16 +20,36 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Fullscreen, Icon, Window, WindowBuilder},
 };
-use wry::{http::{Request, Response}, NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebContext, WebView, WebViewBuilder};
+use wry::{
+    http::{Request, Response},
+    NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebContext, WebView, WebViewBuilder,
+};
 
-enum Ev { Page { from: String, body: String }, Menu(String), Remote(RemoteEvent), Loaded, LoadFailed }
+enum Ev {
+    Page { from: String, body: String },
+    Menu(String),
+    Remote(RemoteEvent),
+    Loaded,
+    LoadFailed,
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 enum FromMenu {
-    Ready, Close, Quit, Reload, Home, Search, Pointer,
-    Zoom { to: u32 }, Fullscreen { on: bool }, Swap { on: bool }, Remote { on: bool }, Byname { on: bool },
-    Pair { on: bool }, Forget { id: String },
+    Ready,
+    Close,
+    Quit,
+    Reload,
+    Home,
+    Search,
+    Pointer,
+    Zoom { to: u32 },
+    Fullscreen { on: bool },
+    Swap { on: bool },
+    Remote { on: bool },
+    Byname { on: bool },
+    Pair { on: bool },
+    Forget { id: String },
 }
 
 struct App {
@@ -47,8 +67,12 @@ struct App {
 
 fn main() {
     #[cfg(debug_assertions)]
-    if std::env::var_os("PFH_REMOTE_ONLY").is_some() { return remote_only(); }
-    if !system::first_instance() { return; }
+    if std::env::var_os("PFH_REMOTE_ONLY").is_some() {
+        return remote_only();
+    }
+    if !system::first_instance() {
+        return;
+    }
     let settings = Settings::load();
     let events = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = events.create_proxy();
@@ -73,19 +97,46 @@ fn main() {
     };
     let _ = page.zoom(f64::from(settings.zoom) / 100.0);
     let p = proxy.clone();
-    system::on_load_failed(&page, move || { let _ = p.send_event(Ev::LoadFailed); });
+    system::on_load_failed(&page, move || {
+        let _ = p.send_event(Ev::LoadFailed);
+    });
 
-    let mut app = App { window, page, menu: None, context, settings, remote: None, remote_error: false, pairing: None, offline: false, proxy };
-    if app.settings.remote { app.start_remote(); }
+    let mut app = App {
+        window,
+        page,
+        menu: None,
+        context,
+        settings,
+        remote: None,
+        remote_error: false,
+        pairing: None,
+        offline: false,
+        proxy,
+    };
+    if app.settings.remote {
+        app.start_remote();
+    }
     let _ = app.page.focus();
 
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { app.remote = None; *flow = ControlFlow::Exit; }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                app.remote = None;
+                *flow = ControlFlow::Exit;
+            }
             Event::WindowEvent { event: WindowEvent::Focused(true), .. } => app.focus(),
-            Event::WindowEvent { event: WindowEvent::Resized(_), .. } => if let Some(m) = &app.menu { let _ = m.set_bounds(menu_bounds(&app.window)); },
-            Event::UserEvent(e) => if app.handle(e) { app.remote = None; *flow = ControlFlow::Exit; },
+            Event::WindowEvent { event: WindowEvent::Resized(_), .. } => {
+                if let Some(m) = &app.menu {
+                    let _ = m.set_bounds(menu_bounds(&app.window));
+                }
+            }
+            Event::UserEvent(e) => {
+                if app.handle(e) {
+                    app.remote = None;
+                    *flow = ControlFlow::Exit;
+                }
+            }
             _ => {}
         }
     });
@@ -100,7 +151,8 @@ fn remote_only() {
         RemoteEvent::Paired(d) => println!("paired {} {}", d.id, d.name),
         RemoteEvent::Connected => println!("connected"),
         RemoteEvent::Gone => println!("gone"),
-    }).unwrap();
+    })
+    .unwrap();
     println!("port {}", r.port);
     for line in std::io::stdin().lines().map_while(Result::ok) {
         match line.split_once(' ').unwrap_or((&line, "")) {
@@ -117,20 +169,30 @@ fn page_view<'a>(context: &'a mut WebContext, settings: &Settings, proxy: &Event
     let b = WebViewBuilder::new_with_web_context(context)
         .with_url(policy::HOME)
         .with_initialization_script_for_main_only(assets::page_script(settings.swap_ab), true)
-        .with_ipc_handler(move |r: Request<String>| { let _ = ipc.send_event(Ev::Page { from: r.uri().to_string(), body: r.into_body() }); })
+        .with_ipc_handler(move |r: Request<String>| {
+            let _ = ipc.send_event(Ev::Page { from: r.uri().to_string(), body: r.into_body() });
+        })
         .with_navigation_handler(|url| {
             let ok = policy::is_allowed(&url);
-            if !ok { system::open_outside(&url); }
+            if !ok {
+                system::open_outside(&url);
+            }
             ok
         })
         .with_new_window_req_handler(|url, _| {
-            if policy::is_allowed(&url) { return NewWindowResponse::Allow; }
+            if policy::is_allowed(&url) {
+                return NewWindowResponse::Allow;
+            }
             system::open_outside(&url);
             NewWindowResponse::Deny
         })
         .with_download_started_handler(|_, _| false)
         .with_permission_handler(|_| PermissionResponse::Deny)
-        .with_on_page_load_handler(move |e, _| if let PageLoadEvent::Finished = e { let _ = load.send_event(Ev::Loaded); })
+        .with_on_page_load_handler(move |e, _| {
+            if let PageLoadEvent::Finished = e {
+                let _ = load.send_event(Ev::Loaded);
+            }
+        })
         .with_devtools(cfg!(debug_assertions))
         .with_background_color((16, 17, 21, 255));
     tune(b)
@@ -145,7 +207,9 @@ fn tune(b: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
         .with_scroll_bar_style(ScrollBarStyle::FluentOverlay)
 }
 #[cfg(not(windows))]
-fn tune(b: WebViewBuilder<'_>) -> WebViewBuilder<'_> { b }
+fn tune(b: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+    b
+}
 
 fn menu_bounds(w: &Window) -> Rect {
     let s = w.inner_size().to_logical::<f64>(w.scale_factor());
@@ -156,38 +220,59 @@ fn menu_bounds(w: &Window) -> Rect {
 impl App {
     fn handle(&mut self, e: Ev) -> bool {
         match e {
-            Ev::Page { from, body } => self.from_page(&from, &body),
-            Ev::Menu(body) => return self.from_menu(&body),
-            Ev::Remote(e) => self.from_remote(e),
+            Ev::Page { from, body } => self.on_page(&from, &body),
+            Ev::Menu(body) => return self.on_menu(&body),
+            Ev::Remote(e) => self.on_remote(e),
             Ev::Loaded => {
-                if self.menu.is_some() { self.tell_page(r#"{"c":"pause","on":true}"#); }
+                if self.menu.is_some() {
+                    self.tell_page(r#"{"c":"pause","on":true}"#);
+                }
                 if !self.settings.welcomed && self.menu.is_none() && !self.offline {
                     self.settings.welcomed = true;
                     self.settings.save();
                     self.open_menu();
                 }
             }
-            Ev::LoadFailed => { self.offline = true; self.open_menu(); self.refresh_menu(); }
+            Ev::LoadFailed => {
+                self.offline = true;
+                self.open_menu();
+                self.refresh_menu();
+            }
         }
         false
     }
 
-    fn focus(&self) { let _ = self.menu.as_ref().unwrap_or(&self.page).focus(); }
+    fn focus(&self) {
+        let _ = self.menu.as_ref().unwrap_or(&self.page).focus();
+    }
 
     /// `json` always comes from our own serialiser or is a constant.
-    fn tell_page(&self, json: &str) { let _ = self.page.evaluate_script(&format!("window.__pfh&&window.__pfh.command({json})")); }
+    fn tell_page(&self, json: &str) {
+        let _ = self.page.evaluate_script(&format!("window.__pfh&&window.__pfh.command({json})"));
+    }
 
-    fn from_page(&mut self, from: &str, body: &str) {
-        if body.len() > 4096 { return; }
+    fn on_page(&mut self, from: &str, body: &str) {
+        if body.len() > 4096 {
+            return;
+        }
         let Ok(m) = serde_json::from_str::<FromPage>(body) else { return };
         // Opening the menu is harmless, and has to work on an error page too.
-        if matches!(m, FromPage::Menu) { self.open_menu(); return; }
-        if !policy::is_allowed(from) { return; }
+        if matches!(m, FromPage::Menu) {
+            self.open_menu();
+            return;
+        }
+        if !policy::is_allowed(from) {
+            return;
+        }
         match &m {
             FromPage::State(s) => {
                 if let Some(r) = &self.remote {
                     let cut = |t: &str| t.chars().take(120).collect::<String>();
-                    let s = input::State { title: cut(&s.title), sub: cut(&s.sub), ..serde_json::from_value(serde_json::to_value(s).unwrap_or_default()).unwrap_or_default() };
+                    let s = input::State {
+                        title: cut(&s.title),
+                        sub: cut(&s.sub),
+                        ..serde_json::from_value(serde_json::to_value(s).unwrap_or_default()).unwrap_or_default()
+                    };
                     r.set_state(serde_json::to_string(&s).unwrap_or_default());
                 }
             }
@@ -196,17 +281,31 @@ impl App {
                 let s = self.window.inner_size();
                 let _ = self.window.set_cursor_position(PhysicalPosition::new(s.width.saturating_sub(1), s.height / 2));
             }
-            m => if self.menu.is_none() { for (method, params) in input::calls(m) { system::cdp(&self.page, method, &params); } }
+            m => {
+                if self.menu.is_none() {
+                    for (method, params) in input::calls(m) {
+                        system::cdp(&self.page, method, &params);
+                    }
+                }
+            }
         }
     }
 
-    fn from_remote(&mut self, e: RemoteEvent) {
+    fn on_remote(&mut self, e: RemoteEvent) {
         match e {
-            RemoteEvent::Command(Command::Menu {}) => if self.menu.is_some() { self.close_menu() } else { self.open_menu() },
+            RemoteEvent::Command(Command::Menu {}) => {
+                if self.menu.is_some() {
+                    self.close_menu()
+                } else {
+                    self.open_menu()
+                }
+            }
             RemoteEvent::Command(c) => {
                 let json = serde_json::to_string(&c).unwrap_or_default();
                 match &self.menu {
-                    Some(m) => { let _ = m.evaluate_script(&format!("window.menuCommand&&window.menuCommand({json})")); }
+                    Some(m) => {
+                        let _ = m.evaluate_script(&format!("window.menuCommand&&window.menuCommand({json})"));
+                    }
                     None => self.tell_page(&json),
                 }
             }
@@ -222,22 +321,41 @@ impl App {
 
     fn start_remote(&mut self) {
         let p = self.proxy.clone();
-        let start = |port| { let p = p.clone(); Remote::start(port, self.settings.devices.clone(), system::computer_name(), move |e| { let _ = p.send_event(Ev::Remote(e)); }) };
+        let start = |port| {
+            let p = p.clone();
+            Remote::start(port, self.settings.devices.clone(), system::computer_name(), move |e| {
+                let _ = p.send_event(Ev::Remote(e));
+            })
+        };
         self.remote = start(remote::PORT).ok();
         self.remote_error = self.remote.is_none();
     }
 
     fn open_menu(&mut self) {
-        if self.menu.is_some() { return; }
+        if self.menu.is_some() {
+            return;
+        }
         let p = self.proxy.clone();
         let b = WebViewBuilder::new_with_web_context(&mut self.context)
             .with_custom_protocol("pfh".into(), |_, r| {
-                let (status, kind, body) = match assets::menu(r.uri().path()) { Some((k, b)) => (200, k, b), None => (404, "text/plain", &b""[..]) };
-                Response::builder().status(status).header("Content-Type", kind).header("Content-Security-Policy", assets::MENU_CSP).body(body.into()).unwrap()
+                let (status, kind, body) = match assets::menu(r.uri().path()) {
+                    Some((k, b)) => (200, k, b),
+                    None => (404, "text/plain", &b""[..]),
+                };
+                Response::builder()
+                    .status(status)
+                    .header("Content-Type", kind)
+                    .header("Content-Security-Policy", assets::MENU_CSP)
+                    .body(body.into())
+                    .unwrap()
             })
             .with_url("pfh://localhost/")
-            .with_ipc_handler(move |r: Request<String>| { let _ = p.send_event(Ev::Menu(r.into_body())); })
-            .with_navigation_handler(|url| url.starts_with("pfh://localhost/") || url.starts_with("http://pfh.localhost/"))
+            .with_ipc_handler(move |r: Request<String>| {
+                let _ = p.send_event(Ev::Menu(r.into_body()));
+            })
+            .with_navigation_handler(|url| {
+                url.starts_with("pfh://localhost/") || url.starts_with("http://pfh.localhost/")
+            })
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_devtools(cfg!(debug_assertions))
             .with_background_color((20, 22, 28, 255))
@@ -259,32 +377,75 @@ impl App {
 
     fn stop_pairing(&mut self) {
         self.pairing = None;
-        if let Some(r) = &self.remote { r.stop_pairing(); }
+        if let Some(r) = &self.remote {
+            r.stop_pairing();
+        }
     }
 
-    fn from_menu(&mut self, body: &str) -> bool {
+    fn on_menu(&mut self, body: &str) -> bool {
         let Ok(m) = serde_json::from_str::<FromMenu>(body) else { return false };
         match m {
             FromMenu::Ready => {}
-            FromMenu::Close => { self.close_menu(); return false; }
+            FromMenu::Close => {
+                self.close_menu();
+                return false;
+            }
             FromMenu::Quit => return true,
-            FromMenu::Reload => { self.offline = false; self.close_menu(); let _ = self.page.load_url(policy::HOME); return false; }
-            FromMenu::Home => { self.close_menu(); self.tell_page(r#"{"c":"home","from":"menu"}"#); return false; }
-            FromMenu::Search => { self.close_menu(); self.tell_page(r#"{"c":"search","from":"menu"}"#); return false; }
-            FromMenu::Pointer => { self.close_menu(); self.tell_page(r#"{"c":"pointer","from":"menu"}"#); return false; }
-            FromMenu::Zoom { to } => { self.settings.zoom = to.clamp(50, 250); let _ = self.page.zoom(f64::from(self.settings.zoom) / 100.0); }
-            FromMenu::Fullscreen { on } => { self.settings.fullscreen = on; self.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None))); }
-            FromMenu::Swap { on } => { self.settings.swap_ab = on; self.tell_page(if on { r#"{"c":"config","swapAB":true}"# } else { r#"{"c":"config","swapAB":false}"# }); }
+            FromMenu::Reload => {
+                self.offline = false;
+                self.close_menu();
+                let _ = self.page.load_url(policy::HOME);
+                return false;
+            }
+            FromMenu::Home => {
+                self.close_menu();
+                self.tell_page(r#"{"c":"home","from":"menu"}"#);
+                return false;
+            }
+            FromMenu::Search => {
+                self.close_menu();
+                self.tell_page(r#"{"c":"search","from":"menu"}"#);
+                return false;
+            }
+            FromMenu::Pointer => {
+                self.close_menu();
+                self.tell_page(r#"{"c":"pointer","from":"menu"}"#);
+                return false;
+            }
+            FromMenu::Zoom { to } => {
+                self.settings.zoom = to.clamp(50, 250);
+                let _ = self.page.zoom(f64::from(self.settings.zoom) / 100.0);
+            }
+            FromMenu::Fullscreen { on } => {
+                self.settings.fullscreen = on;
+                self.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+            }
+            FromMenu::Swap { on } => {
+                self.settings.swap_ab = on;
+                self.tell_page(if on { r#"{"c":"config","swapAB":true}"# } else { r#"{"c":"config","swapAB":false}"# });
+            }
             FromMenu::Remote { on } => {
                 self.settings.remote = on;
                 self.pairing = None;
                 self.remote = None;
                 self.remote_error = false;
-                if on { self.start_remote(); }
+                if on {
+                    self.start_remote();
+                }
             }
             FromMenu::Byname { on } => self.settings.remote_by_name = on,
-            FromMenu::Pair { on } => { self.stop_pairing(); if on { self.pairing = self.remote.as_ref().map(Remote::pair); } }
-            FromMenu::Forget { id } => { self.settings.devices.retain(|d| d.id != id); if let Some(r) = &self.remote { r.forget(&id); } }
+            FromMenu::Pair { on } => {
+                self.stop_pairing();
+                if on {
+                    self.pairing = self.remote.as_ref().map(Remote::pair);
+                }
+            }
+            FromMenu::Forget { id } => {
+                self.settings.devices.retain(|d| d.id != id);
+                if let Some(r) = &self.remote {
+                    r.forget(&id);
+                }
+            }
         }
         self.settings.save();
         self.refresh_menu();
@@ -295,7 +456,10 @@ impl App {
         let Some(menu) = &self.menu else { return };
         let (s, online) = (&self.settings, self.remote.as_ref().map(Remote::online).unwrap_or_default());
         let name = system::computer_name();
-        let address = match remote::local_address() { _ if s.remote_by_name && !name.is_empty() => Some(format!("{name}.local")), ip => ip.map(|i| i.to_string()) };
+        let address = match remote::local_address() {
+            _ if s.remote_by_name && !name.is_empty() => Some(format!("{name}.local")),
+            ip => ip.map(|i| i.to_string()),
+        };
         let pair = self.pairing.as_ref().zip(self.remote.as_ref()).zip(address.as_ref()).and_then(|((d, r), a)| {
             let host = format!("http://{a}:{}/", r.port);
             let qr = qrcode::QrCode::new(format!("{host}#{}", d.secret())).ok()?;
