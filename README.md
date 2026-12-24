@@ -43,7 +43,7 @@ This is a first version. On a ROG Ally, the installer, navigation, playback, sig
 | A | Choose | Pause and play. Also takes an offer such as "Skip intro" |
 | B | Back. Hold for Home | Leave the player |
 | X | Play the selected item | Pause and play |
-| Y | More options for it | Show the controls |
+| Y | More options for it | Subtitles, sound and quality |
 | LB, RB | Previous or next tab | Previous or next episode |
 | LT, RT | Page up or down | Back or forward 10 minutes |
 | Right stick | Scroll. Press for a mouse pointer | Press for a mouse pointer |

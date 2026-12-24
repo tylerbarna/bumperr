@@ -92,10 +92,11 @@ A frame shows what is selected. Move it with the D-pad or the left stick.
 | Left, right | Back 10 seconds, forward 30 seconds |
 | **LT**, **RT** | Back or forward 10 minutes |
 | **LB**, **RB** | Previous or next episode |
-| Up, down, **Y** | Show the player's controls |
+| **Y** | Subtitles. **LB** and **RB** then switch to sound and quality |
+| Up, down | Show the player's controls |
 | **B** | Hide the controls, or leave the player |
 
-**Subtitles, sound and quality:** press down to show the controls, move to the settings icon and press **A**.
+**Subtitles, sound and quality:** press **Y**, choose with up and down, and press **A**. The film goes on, and the choices close by themselves. If Bumperr can't find them, it shows the player's controls instead: the settings icon there has the same choices.
 
 **The volume** is that of the handheld: use its own volume buttons.
 
@@ -126,6 +127,8 @@ Press **Menu** at any time.
 | Size | Makes everything in Plex larger or smaller, from 75% to 200% |
 | Full screen | Switches between full screen and a window |
 | Swap A and B | For Nintendo-style controllers |
+| Change buttons | Choose what X, Y, LB, RB, LT, RT, View and pressing the sticks do, for example mute or volume. **Back to normal** undoes it. A, B, Menu and the D-pad always stay the same |
+| Vibration | A light tap when you reach the end of a list, on controllers that can vibrate. Off until you turn it on |
 | Reload Plex | If the page is stuck |
 | Close the app | Quits Bumperr |
 
