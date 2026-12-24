@@ -173,7 +173,7 @@ test('checking once a day', async () => {
 test('problem report', () => open(async ({ page, state, sent, set, key, on, choose }) => {
   await choose('Problem reportTell us what doesn’t work');
   const asked = sent.at(-1);
-  assert.equal(asked.t, 'report'); assert.match(asked.engine, /^Chrome\/[\d.]+$/); assert.deepEqual(asked.pads, ['Pad (Vendor: 1 Product: 2)']);
+  assert.equal(asked.t, 'report'); assert.match(asked.engine, /^(Chrome|Edg)\/[\d.]+$/); assert.deepEqual(asked.pads, ['Pad (Vendor: 1 Product: 2)']);
   assert.equal(await on(), 'Back', 'until the app has answered');
   const cell = Array.from({ length: 99 }, (_, y) => Array.from({ length: 99 }, (_, x) => ((x * 7 + y * 3) % 5 < 2 ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
   state.report = { device: 'Windows, Xbox 360 Controller (XInput STANDARD GAMEPAD)', version: '0.2.1 (Windows, Edge 143)', qr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 99 99"><path d="${cell}"/></svg>`,

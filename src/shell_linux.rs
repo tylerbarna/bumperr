@@ -113,8 +113,12 @@ pub fn run() {
             Msg::App(e) => vec![e],
             Msg::Closed => break,
         };
-        // Not `any`: every event counts, also after one that closes the app.
-        if events.into_iter().fold(false, |quit, e| app.handle(e) || quit) || app.shell.page_was_closed() {
+        // Every event counts, also after one that closes the app.
+        let mut quit = false;
+        for e in events {
+            quit |= app.handle(e);
+        }
+        if quit || app.shell.page_was_closed() {
             break;
         }
     }
