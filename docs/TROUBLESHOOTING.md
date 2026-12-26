@@ -21,6 +21,9 @@ That works the same as at [app.plex.tv](https://app.plex.tv) in a browser. Try i
 **Video stutters.**
 In the player, press down, open the settings and choose a lower quality. If the server's dashboard says it is transcoding, the server may be too slow for that video.
 
+**Another app covers Bumperr.**
+On the phone remote, press **Show Bumperr**. With a keyboard, use **Alt+Tab**. If the film went on behind the other app, check that **Menu › Pause when another app opens** is on.
+
 **Everything is too small or too large.**
 **Menu › Size**, then left and right.
 

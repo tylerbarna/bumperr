@@ -10,6 +10,7 @@ use tao::{
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
+    platform::windows::WindowExtWindows,
     window::{Fullscreen, Icon, Window, WindowBuilder},
 };
 use wry::{
@@ -52,6 +53,11 @@ pub fn run() {
     let p = proxy.clone();
     system::on_load_failed(&page, move || {
         let _ = p.send_event(Ev::LoadFailed);
+    });
+
+    let p = proxy.clone();
+    system::on_front_changed(move || {
+        let _ = p.send_event(Ev::Front);
     });
 
     let _ = page.focus();
@@ -135,6 +141,7 @@ impl Views {
 
 impl Shell for Views {
     const CAN_BE_A_WINDOW: bool = true;
+    const SEES_OTHERS: bool = true;
 
     fn sender(&self) -> impl Fn(Ev) + Clone + Send + Sync + 'static {
         let p = self.proxy.clone();
@@ -160,6 +167,14 @@ impl Shell for Views {
     }
     fn fullscreen(&self, on: bool) {
         self.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+    }
+    fn is_covered(&self) -> bool {
+        system::is_covered(self.window.hwnd())
+    }
+    fn bring_to_front(&self) {
+        self.window.set_minimized(false);
+        self.window.set_focus();
+        self.focus();
     }
     fn menu_is_open(&self) -> bool {
         self.menu.is_some()

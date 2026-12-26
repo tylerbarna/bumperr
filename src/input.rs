@@ -61,6 +61,9 @@ pub struct State {
     pub field: bool,
     pub secret: bool,
     pub pointer: bool,
+    /// Another program hides the window. The page can't know, so it can't say.
+    #[serde(skip_deserializing)]
+    pub covered: bool,
 }
 
 const KEYS: [(&str, &str, i32); 13] = [

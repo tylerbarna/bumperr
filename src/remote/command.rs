@@ -53,6 +53,8 @@ pub enum Command {
     Erase {},
     /// The app's own menu.
     Menu {},
+    /// Bring the app back to the front.
+    Show {},
 }
 
 impl Command {

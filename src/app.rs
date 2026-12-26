@@ -3,7 +3,7 @@
 //! in `shell_windows.rs` and `shell_linux.rs`.
 
 use crate::{
-    input::{self, FromPage},
+    input::{self, FromPage, State},
     policy,
     remote::{self, command::Command, crypto::Device, Event as RemoteEvent, Remote},
     settings::Settings,
@@ -18,11 +18,17 @@ use report::Report;
 const RELEASES: &str = "https://github.com/tylerbarna/bumperr/releases/latest";
 
 pub enum Ev {
-    Page { from: String, body: String },
+    Page {
+        from: String,
+        body: String,
+    },
     Menu(String),
     Remote(RemoteEvent),
     Loaded,
     LoadFailed,
+    /// Another window came to the front, ours or not. Only Windows tells.
+    #[cfg_attr(not(windows), expect(dead_code))]
+    Front,
     Update(Phase),
 }
 
@@ -30,6 +36,8 @@ pub enum Ev {
 pub trait Shell {
     /// Whether "Full screen" can be turned off.
     const CAN_BE_A_WINDOW: bool;
+    /// Whether it notices when another program covers it, with `Ev::Front`.
+    const SEES_OTHERS: bool;
     /// Hands events to `App::handle` from any thread.
     fn sender(&self) -> impl Fn(Ev) + Clone + Send + Sync + 'static;
     fn page_script(&self, js: &str);
@@ -39,6 +47,9 @@ pub trait Shell {
     fn reload(&self);
     fn zoom(&mut self, percent: u32);
     fn fullscreen(&self, on: bool);
+    /// Another program is in use and hides the window.
+    fn is_covered(&self) -> bool;
+    fn bring_to_front(&self);
     fn menu_is_open(&self) -> bool;
     fn open_menu(&mut self) -> bool;
     /// Closes the menu and gives the page the focus again.
@@ -71,6 +82,9 @@ enum FromMenu {
     },
     ResetButtons,
     Vibrate {
+        on: bool,
+    },
+    Away {
         on: bool,
     },
     Remote {
@@ -114,6 +128,8 @@ pub struct App<S> {
     remote_error: bool,
     pairing: Option<Device>,
     offline: bool,
+    /// What phones show.
+    playing: State,
     /// The last few problems, for a report. Never saved.
     problems: Vec<String>,
     report: Option<Report>,
@@ -131,6 +147,7 @@ impl<S: Shell> App<S> {
             remote_error: false,
             pairing: None,
             offline: false,
+            playing: State::default(),
             problems: vec![],
             report: None,
             found: None,
@@ -172,6 +189,12 @@ impl<S: Shell> App<S> {
                 self.open_menu();
                 self.refresh_menu();
             }
+            Ev::Front => {
+                self.check_covered();
+                if self.settings.pause_away && self.playing.covered {
+                    self.tell_page(r#"{"c":"away"}"#);
+                }
+            }
             Ev::Update(Phase::Done) => {
                 self.stop();
                 return true;
@@ -211,12 +234,11 @@ impl<S: Shell> App<S> {
         }
         match m {
             FromPage::State(mut s) => {
-                if let Some(r) = &self.remote {
-                    for t in [&mut s.title, &mut s.sub] {
-                        *t = t.chars().take(120).collect();
-                    }
-                    r.set_state(serde_json::to_string(&s).unwrap_or_default());
+                for t in [&mut s.title, &mut s.sub] {
+                    *t = t.chars().take(120).collect();
                 }
+                self.playing = State { covered: self.playing.covered, ..s };
+                self.tell_phones();
             }
             FromPage::Problem { s } => {
                 if let Some(line) = report::clean(&s) {
@@ -235,10 +257,31 @@ impl<S: Shell> App<S> {
         }
     }
 
+    fn tell_phones(&self) {
+        if let Some(r) = &self.remote {
+            r.set_state(serde_json::to_string(&self.playing).unwrap_or_default());
+        }
+    }
+
+    fn check_covered(&mut self) {
+        self.playing.covered = self.shell.is_covered();
+        self.tell_phones();
+    }
+
     fn on_remote(&mut self, e: RemoteEvent) {
         match e {
+            RemoteEvent::Command(Command::Show {}) => {
+                self.shell.bring_to_front();
+                self.check_covered();
+            }
             RemoteEvent::Command(Command::Menu {}) => {
-                if self.shell.menu_is_open() {
+                // A menu that nobody can see is no use, and one that's covered shouldn't close.
+                let covered = self.shell.is_covered();
+                if covered {
+                    self.shell.bring_to_front();
+                    self.check_covered();
+                }
+                if self.shell.menu_is_open() && !covered {
                     self.close_menu()
                 } else {
                     self.open_menu()
@@ -269,6 +312,7 @@ impl<S: Shell> App<S> {
         })
         .ok();
         self.allow_tailscale();
+        self.tell_phones();
         self.remote_error = self.remote.is_none();
         if self.remote_error {
             self.problem("The phone remote could not start");
@@ -395,6 +439,7 @@ impl<S: Shell> App<S> {
                 self.settings.vibrate = on;
                 self.tell_page(&self.settings.for_page());
             }
+            FromMenu::Away { on } => self.settings.pause_away = on,
             FromMenu::Remote { on } => {
                 self.settings.remote = on;
                 self.pairing = None;
@@ -453,7 +498,7 @@ impl<S: Shell> App<S> {
             Some(serde_json::json!({ "host": host, "qr": qr.render::<qrcode::render::svg::Color>().min_dimensions(260, 260).build() }))
         });
         let state = serde_json::json!({
-            "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "offline": self.offline, "report": self.report,
+            "version": env!("CARGO_PKG_VERSION"), "zoom": s.zoom, "fullscreen": S::CAN_BE_A_WINDOW.then_some(s.fullscreen), "swap": s.swap_ab, "buttons": s.buttons, "vibrate": s.vibrate, "away": S::SEES_OTHERS.then_some(s.pause_away), "offline": self.offline, "report": self.report,
             "found": self.found, "update": self.update, "updatable": update::possible(), "autocheck": s.auto_check, "due": s.auto_check && now().abs_diff(s.checked) >= 86_400,
             "remote": { "on": self.remote.is_some(), "failed": self.remote_error, "address": kind, "tailscale": { "found": tailscale.is_some(), "on": s.remote_tailscale },
                 "network": address.is_some(), "public": public, "reached": self.remote.as_ref().is_some_and(Remote::reached), "pair": pair, "pairing": self.pairing.is_some(),

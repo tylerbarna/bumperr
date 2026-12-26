@@ -159,6 +159,11 @@ async function playPause() {
     () => { if (was) m.play(); else m.pause(); },
   ], () => m.paused !== was, 300);
 }
+// Another program covers the picture. Never starts anything, and leaves music alone.
+async function pauseVideo() {
+  const big = bigVideo(), v = [...document.querySelectorAll('video')].find((e) => !e.paused && !e.ended && (e === big || e.videoWidth));
+  if (v) await attempt('pause', [() => askPlayer('pause'), () => v.pause()], () => v.paused, 300);
+}
 async function seek(sign, big) {
   const m = media();
   if (!m || (big && !bigVideo())) return;
@@ -795,6 +800,7 @@ function goHome() {
 // Commands from the phone remote and the menu. A fixed list, nothing else.
 function command(m) {
   if (!m || typeof m !== 'object') return;
+  if (m.c === 'away') { endScrub(false); once('away', pauseVideo); return; }
   byPad = m.from === 'menu';
   if (m.c === 'config') { for (const k in cfg) if (typeof m[k] === typeof cfg[k]) cfg[k] = m[k]; return; }
   if (m.c === 'pause') { endScrub(false); paused = !!m.on; pads.reset(); if (!paused) { byPad = true; if (focus) { ringWanted = true; follow(); } } else ui.ring(null); return; }

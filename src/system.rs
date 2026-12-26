@@ -1,5 +1,18 @@
 //! The few things each system does in its own way.
 
+/// Left, top, right and bottom.
+#[cfg(any(windows, test))]
+type Edges = [i32; 4];
+
+/// Whether a window over ours hides at least half of it. One on another screen,
+/// or next to ours, doesn't.
+#[cfg(any(windows, test))]
+fn covers(over: Edges, ours: Edges) -> bool {
+    let area = |[l, t, r, b]: Edges| i64::from((r - l).max(0)) * i64::from((b - t).max(0));
+    let shared = [over[0].max(ours[0]), over[1].max(ours[1]), over[2].min(ours[2]), over[3].min(ours[3])];
+    area(shared) * 2 >= area(ours)
+}
+
 #[cfg(windows)]
 pub const TITLE: &str = "Bumperr for Plex (Unofficial)";
 
@@ -9,14 +22,19 @@ mod imp {
     use std::{
         os::windows::process::CommandExt,
         process::{Command, Stdio},
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            OnceLock,
+        },
+        time::Duration,
     };
     use windows::{
         core::{w, HSTRING, PCWSTR},
         Win32::{
-            Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
+            Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, RECT},
             System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW, GetSystemDirectoryW},
-            System::Threading::{CreateMutexW, CREATE_NO_WINDOW},
-            UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
+            System::Threading::{CreateMutexW, GetCurrentProcessId, CREATE_NO_WINDOW},
+            UI::{Accessibility::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
         },
     };
 
@@ -71,6 +89,60 @@ mod imp {
         use wry::WebViewExtWindows;
         unsafe {
             let _ = view.webview().CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params), None);
+        }
+    }
+    /// Whether another program is in use and hides our window.
+    pub fn is_covered(ours: isize) -> bool {
+        let edges = |h: HWND| {
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(h, &mut r) }.is_ok().then_some([r.left, r.top, r.right, r.bottom])
+        };
+        let ours = HWND(ours as _);
+        unsafe {
+            if IsIconic(ours).as_bool() {
+                return true;
+            }
+            let front = GetForegroundWindow();
+            let mut owner = 0;
+            GetWindowThreadProcessId(front, Some(&mut owner));
+            // The page and the menu belong to our own window.
+            if owner == GetCurrentProcessId() {
+                return false;
+            }
+            // Nobody has it, as on the lock screen.
+            if front.is_invalid() {
+                return true;
+            }
+            // The desktop is one window behind all others, as large as all screens.
+            let mut name = [0u16; 16];
+            let n = GetClassNameW(front, &mut name) as usize;
+            let desktop = matches!(&*String::from_utf16_lossy(&name[..n]), "Progman" | "WorkerW");
+            !desktop && edges(front).zip(edges(ours)).is_some_and(|(f, o)| super::covers(f, o))
+        }
+    }
+    /// Calls back a second after another window came to the front, so one that
+    /// is gone again by then can be ignored. The window's own focus events don't
+    /// help: the page inside has the focus, not the window.
+    /// For the thread with the window, once.
+    pub fn on_front_changed(f: impl Fn() + Send + Sync + 'static) {
+        static CALL: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+        static WAITING: AtomicBool = AtomicBool::new(false);
+        unsafe extern "system" fn changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+            if WAITING.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(1));
+                WAITING.store(false, Ordering::SeqCst);
+                if let Some(f) = CALL.get() {
+                    f();
+                }
+            });
+        }
+        if CALL.set(Box::new(f)).is_ok() {
+            let front = EVENT_SYSTEM_FOREGROUND;
+            // Windows ends this with the program.
+            unsafe { SetWinEventHook(front, front, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT) };
         }
     }
     /// Calls back when a page couldn't be loaded, for example without Wi-Fi.
@@ -160,3 +232,22 @@ mod imp {
 }
 
 pub use imp::*;
+
+#[cfg(test)]
+mod tests {
+    use super::covers;
+
+    #[test]
+    fn only_what_really_covers() {
+        let (ours, second) = ([0, 0, 1920, 1080], [1920, 0, 3840, 1080]);
+        assert!(covers(ours, ours));
+        // Maximised windows reach a little over the edge.
+        assert!(covers([-8, -8, 1928, 1088], ours));
+        assert!(covers([200, 100, 1700, 1000], ours), "a large window in the middle");
+        assert!(!covers(second, ours), "on the other screen");
+        assert!(!covers([-1920, 0, 0, 1080], ours), "on a screen to the left");
+        assert!(!covers([700, 400, 1200, 700], ours), "a small question");
+        assert!(!covers([960, 0, 1920, 1080], [0, 0, 960, 1080]), "side by side");
+        assert!(covers(ours, [100, 100, 900, 600]), "ours is small and behind it");
+    }
+}

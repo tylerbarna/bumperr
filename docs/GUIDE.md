@@ -130,6 +130,7 @@ Press **Menu** at any time.
 | Mouse pointer | For anything the D-pad can't reach |
 | Size | Makes everything in Plex larger or smaller, from 75% to 200% |
 | Full screen | Switches between full screen and a window |
+| Pause when another app opens | Pauses the video if another app comes to the front and covers Bumperr, such as Steam starting by itself. It stays paused until you play it again. Music goes on, and so does the video if the other app is on another screen. On until you turn it off |
 | Swap A and B | For Nintendo-style controllers |
 | Change buttons | Choose what X, Y, LB, RB, LT, RT, View and pressing the sticks do, for example mute or volume. **Back to normal** undoes it. A, B, Menu and the D-pad always stay the same |
 | Vibration | A light tap when you reach the end of a list, on controllers that can vibrate. Off until you turn it on |

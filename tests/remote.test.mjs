@@ -112,6 +112,18 @@ test('phone remote', async (t) => {
       await page.setViewportSize({ width: 390, height: 844 });
       assert.deepEqual(page.problems, []);
     });
+    await t.test('offers to show Bumperr only while another app covers it', async () => {
+      const s = { player: true, media: true, playing: false, title: 'A Film You Like', sub: '', at: 65, of: 3700, vol: 50, muted: false, field: false, secret: false, pointer: false };
+      assert.ok(await page.isHidden('#show'));
+      tell(`state ${JSON.stringify({ ...s, covered: true })}`); await page.waitForSelector('#show', { state: 'visible' });
+      for (const [l, size] of [['1', { width: 390, height: 664 }], ['2', { width: 390, height: 664 }], ['3', { width: 390, height: 844 }], ['3', { width: 844, height: 390 }]]) {
+        await page.setViewportSize(size); await page.evaluate((to) => layout(to), l); assert.ok(await page.isVisible('#show'));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight) <= 0, `fits in ${l}, ${size.width} wide`); await page.screenshot({ path: `test-results/phone-covered-${l}-${size.width}.png` });
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.tap('#show'); await wait((l) => l === '{"c":"show"}');
+      tell(`state ${JSON.stringify({ ...s, covered: false })}`); await page.waitForSelector('#show', { state: 'hidden' });
+    });
     await t.test('touchpad moves, clicks', async () => {
       await page.tap('#mode');
       const b = await page.locator('#touch').boundingBox();
@@ -148,6 +160,77 @@ test('phone remote', async (t) => {
       assert.equal(got[0], 'no'); assert.equal(got.at(-1), 'blocked');
     });
   } finally { await browser.close(); app.stdin.end(); app.kill(); }
+});
+
+test('the first press after a while', async (t) => {
+  const ally = await handheld('Test PC'), browser = await launch();
+  const played = () => ally.lines.filter((l) => l === '{"c":"playpause"}').length;
+  // A connection can be cut without the page noticing (dead), or its messages can be kept back (kept).
+  // A page of a locked phone is hidden. Everything else is the real page.
+  const p = await open(browser, `${ally.url}#${await ally.pair()}`, { before: (q) => q.addInitScript(() => {
+    window.port = 0; window.sockets = []; let hidden = false;
+    Object.defineProperty(document, 'hidden', { get: () => hidden });
+    window.lock = (on) => { hidden = on; document.dispatchEvent(new Event('visibilitychange')); };
+    const Real = WebSocket;
+    window.WebSocket = class extends Real {
+      constructor(u) { super(window.port ? `ws://127.0.0.1:${window.port}/ws` : u); this.unheard = 0; window.sockets.push(this); }
+      send(d) { if (this.dead) this.unheard += 1; else super.send(d); }
+      set onmessage(f) { super.onmessage = f && ((e) => { if (this.kept) this.kept.push(() => f(e)); else if (!this.dead) f(e); }); }
+    };
+  }) });
+  // Also after a test that failed: starts with a connection that works.
+  const ready = async () => { await p.evaluate(() => { if (sockets.at(-1).dead && link) link.end(); if (document.hidden) lock(false); }); await p.waitForFunction(() => link && link.ready && link.sure(), null, { timeout: 5000 }); };
+  const once = (what, press) => t.test(`arrives once: ${what}`, async () => { await ready(); const n = played(); await press(); await pause(2300); assert.equal(played() - n, 1); });
+  const tap = () => document.querySelector('#pp').dispatchEvent(new PointerEvent('click', { detail: 0 }));
+  try {
+    await ready(); await p.evaluate(() => { stay = true; });
+    ally.tell('state {"player":true,"media":true,"playing":false,"title":"A Film","sub":"","at":65,"of":3700,"vol":50,"muted":false,"field":true,"secret":false,"pointer":false}');
+    await p.waitForSelector('#typing:not([hidden])');
+    await once('while disconnected', async () => {
+      await p.evaluate(() => { lock(true); link.end(); }); await pause(700);
+      assert.equal(await p.evaluate(() => link), null, 'a locked phone doesn\'t connect');
+      await p.evaluate(`lock(false); (${tap})()`);
+    });
+    await once('into a dead connection that looks open', async () => {
+      await p.evaluate(`lock(true); sockets.at(-1).dead = true; lock(false); (${tap})()`);
+    });
+    assert.equal(await p.evaluate(() => sockets.at(-2).unheard), 1, 'only the question went there');
+    await once('while the connection is in doubt, but works', () => p.evaluate(`lock(true); lock(false); (${tap})()`));
+    await once('pressed again because nothing happened', () => p.evaluate(`lock(true); lock(false); (${tap})(); (${tap})()`));
+    await once('with a finger', () => p.tap('#pp'));
+    await once('without having been locked, while something plays', async () => {
+      ally.tell('state {"player":true,"media":true,"playing":true,"title":"A Film","sub":"","at":66,"of":3700,"vol":50,"muted":false,"field":true,"secret":false,"pointer":false}');
+      await p.waitForFunction(() => state.playing);
+      await p.evaluate(() => { sockets.at(-1).dead = true; }); await pause(3200); await p.evaluate(tap);
+    });
+    await t.test('an answer from before the phone slept proves nothing', async () => {
+      await ready();
+      const sure = await p.evaluate(async () => {
+        const s = sockets.at(-1), waits = async (n) => { for (let i = 0; i < 300 && s.kept.length < n; i += 1) await new Promise((r) => setTimeout(r, 10)); };
+        s.kept = []; link.check(); await waits(1); lock(true); lock(false); await waits(2);
+        s.kept.shift()(); const early = link.sure(); s.kept.shift()(); s.kept = null; return [early, link.sure()];
+      });
+      assert.deepEqual(sure, [false, true]);
+    });
+    await t.test('is forgotten if it takes too long, but typed text stays', async () => {
+      const n = played();
+      await p.fill('#text', 'a film');
+      await p.evaluate(`port = 1; link.end(); (${tap})()`); await pause(2300);
+      await p.evaluate(() => { port = 0; hurry(); }); await ready(); await pause(400);
+      assert.equal(played(), n);
+      await p.evaluate(() => { lock(true); port = 1; link.end(); lock(false); }); await p.tap('#typing button[type=submit]'); await pause(2300);
+      await p.evaluate(() => { port = 0; hurry(); }); await ready(); await pause(400);
+      assert.equal(await p.inputValue('#text'), 'a film'); assert.ok(!ally.lines.some((l) => /a film/.test(l)));
+      await p.evaluate(() => { lock(true); lock(false); }); await p.tap('#typing button[type=submit]');
+      await ally.wait((l) => l === '{"c":"text","s":"a film"}'); assert.equal(await p.inputValue('#text'), '');
+    });
+    await t.test('holding a button and the touchpad are not kept', async () => {
+      await ready();
+      assert.equal(await p.evaluate(() => { late = null; lock(true); lock(false); send({ c: 'up', r: true }); send({ c: 'move', dx: 5, dy: 5 }); return late; }), null);
+      await pause(500); assert.ok(!ally.lines.some((l) => /"move"|"r":true/.test(l)));
+    });
+    assert.deepEqual(p.problems.filter((x) => !/ERR_/.test(x)), []);
+  } finally { await browser.close(); ally.app.kill('SIGKILL'); }
 });
 
 test('finding the handheld again', async (t) => {

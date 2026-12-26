@@ -431,6 +431,7 @@ impl Chrome {
 
 impl Shell for Chrome {
     const CAN_BE_A_WINDOW: bool = false;
+    const SEES_OTHERS: bool = false;
 
     fn sender(&self) -> impl Fn(Ev) + Clone + Send + Sync + 'static {
         let tx = self.tx.clone();
@@ -456,6 +457,10 @@ impl Shell for Chrome {
         self.send("", "Target.createTarget", json!({ "url": "chrome://settings/", "background": true }));
     }
     fn fullscreen(&self, _on: bool) {}
+    fn is_covered(&self) -> bool {
+        false
+    }
+    fn bring_to_front(&self) {}
     fn menu_is_open(&self) -> bool {
         self.menu.is_some()
     }
