@@ -71,6 +71,7 @@ const SCREENS = {
         { label: 'Size', small: 'Left and right to change', value: `${state.zoom}%`, left: () => step(-1), right: () => step(1), run: () => step(1) },
         // Linux: always full screen.
         ...(state.fullscreen === null ? [] : [{ label: 'Full screen', value: onOff(state.fullscreen), run: () => post({ t: 'fullscreen', on: !state.fullscreen }) }]),
+        ...(state.away === null ? [] : [{ label: 'Pause when another app opens', small: 'If it covers Bumperr. Not if it’s on another screen', value: onOff(state.away), run: () => post({ t: 'away', on: !state.away }) }]),
         { label: 'Swap A and B', small: 'For Nintendo-style controllers', value: onOff(state.swap), run: () => post({ t: 'swap', on: !state.swap }) },
         { label: 'Change buttons', small: 'Choose what X, Y and others do', run: go('custom') },
         { label: 'Vibration', small: 'A light tap at the end of a list', value: onOff(state.vibrate), run: () => { if (!state.vibrate) pads.buzz(); post({ t: 'vibrate', on: !state.vibrate }); } },

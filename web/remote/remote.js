@@ -25,15 +25,25 @@ function tip(words) { $('tip').hidden = !words; $('tip').textContent = words || 
 // One try at one address of the handheld. `ready` is called once both sides have
 // proven that they know this phone's key. `over` is called once, with the reason
 // if there is a clear one: 'no' (this phone isn't known there) or 'bye'.
-function dial(host, pair, { ready, news, over }) {
+// `proven` is called when a connection that was in doubt turns out to work.
+function dial(host, pair, { ready, news, over, proven = () => {} }) {
   const sock = new WebSocket(`ws://${host}:${location.port}/ws`);
-  const l = { ready: false };
+  const l = { ready: false, heard: 0 };
   let keys = null, sent = 0, got = 0, why = '', timer = 0;
+  let asked = 0, answered = 0, needed = 0, due = Infinity;
   const seal = (o) => { const out = nacl.secretbox(text.encode(JSON.stringify(o)), nonce(sent), keys.send); sent += 1; return out; };
   // Not left to the socket: closing one that nobody answers can take minutes.
   l.end = () => { clearTimeout(timer); if (!over) return; const f = over; over = null; l.ready = false; sock.onmessage = null; sock.close(); f(why); };
   l.send = (o) => { if (sock.readyState !== 1) { l.end(); return false; } sock.send(seal(o)); return true; };
-  l.check = () => { l.send({ c: 'alive' }); clearTimeout(timer); timer = setTimeout(l.end, 3000); };
+  // After a phone slept, a dead connection still looks open, and old messages can
+  // still come in. Only an answer to a question asked from now on counts.
+  l.doubt = () => { needed = asked + 1; };
+  l.sure = () => answered >= needed;
+  l.check = (patience = 3000) => {
+    if (asked === answered || asked < needed) { asked += 1; if (!l.send({ c: 'alive' })) return; }
+    const at = Date.now() + patience;
+    if (at < due) { due = at; clearTimeout(timer); timer = setTimeout(l.end, patience); }
+  };
   timer = setTimeout(l.end, 4000);
   sock.binaryType = 'arraybuffer';
   sock.onclose = l.end;
@@ -51,9 +61,13 @@ function dial(host, pair, { ready, news, over }) {
     const plain = keys && nacl.secretbox.open(new Uint8Array(e.data), nonce(got), keys.read);
     if (!plain) { l.end(); return; }
     got += 1;
-    clearTimeout(timer);
+    l.heard = Date.now();
     const m = JSON.parse(untext.decode(plain));
-    if (m.ok) { l.ready = true; ready(m); } else if (m.bye) { why = 'bye'; l.end(); } else if (!m.alive) news(m);
+    if (m.ok) { clearTimeout(timer); l.ready = true; ready(m); } else if (m.bye) { why = 'bye'; l.end(); } else if (m.alive) {
+      answered += 1;
+      if (answered === asked) { clearTimeout(timer); due = Infinity; }
+      if (l.sure()) proven();
+    } else news(m);
   };
   return l;
 }
@@ -119,8 +133,9 @@ function connect() {
         status('on', m.name ? `Connected to ${m.name}` : 'Connected');
         tip(saved ? '' : /iPhone|iPad/.test(navigator.userAgent) ? 'Tip: Share › Add to Home Screen keeps this remote one tap away.' : /Android/.test(navigator.userAgent) ? 'Tip: browser menu › Add to Home screen keeps this remote one tap away.' : '');
         settle();
+        sendLate();
       },
-      news: show,
+      news: show, proven: sendLate,
       over: (why) => {
         if (link !== l) return;
         link = null;
@@ -137,7 +152,7 @@ function connect() {
         if (navigator.onLine) { if (slow) refusals = -Infinity; else if (fast) refusals += 1; }
         trouble();
         if (document.hidden) return;
-        timer = setTimeout(connect, wait);
+        timer = setTimeout(connect, was && late ? 0 : wait);
         wait = Math.min(8000, wait * 1.7);
       },
     });
@@ -146,16 +161,31 @@ function connect() {
 }
 // Someone is waiting: now, not when the next try is due.
 function hurry() { wait = 500; if (!link) { status('', 'Connecting…'); connect(); } }
+// False if it can't be sent right now.
 function send(o) {
-  if (link && link.ready) return link.send(o);
-  hurry();
+  if (!link || !link.ready) { hurry(); return false; }
+  // While something plays, the handheld reports every second. Otherwise it is asked every 12.
+  if (Date.now() - link.heard > (state.playing ? 3000 : 15000)) link.doubt();
+  if (link.sure()) return link.send(o);
+  link.check(700);
   return false;
 }
-const check = () => { if (link && link.ready) link.check(); else hurry(); };
+// For a press, which shouldn't get lost: the latest one waits a moment for the
+// connection. It is sent once at most, because a second "pause" would undo the first.
+let late = null;
+function press(o, done = () => {}) {
+  if (send(o)) { late = null; done(); } else late = { o, done, until: Date.now() + 2000 };
+}
+function sendLate() {
+  const l = late;
+  late = null;
+  if (l && link && Date.now() < l.until && link.send(l.o)) l.done();
+}
+const check = () => { if (link && link.ready) { link.doubt(); link.check(); } else hurry(); };
 setInterval(() => { if (link && link.ready && !document.hidden) link.check(); }, 12000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 for (const n of ['online', 'offline']) addEventListener(n, check);
-addEventListener('hashchange', () => { const old = link; link = null; good = ''; if (old) old.end(); hurry(); });
+addEventListener('hashchange', () => { const old = link; link = null; late = null; good = ''; if (old) old.end(); hurry(); });
 
 // A home screen icon keeps the address it was made at. So a page in a normal tab
 // moves from the number to the name, which stays the same, if the name works on
@@ -185,6 +215,7 @@ const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 
 let seeking = false;
 function show(s) {
   state = s;
+  $('show').hidden = !s.covered;
   $('now').hidden = !s.media;
   $('title').textContent = s.title || (s.playing ? 'Playing' : 'Paused');
   $('sub').textContent = s.sub || '';
@@ -200,8 +231,8 @@ function show(s) {
   if (was && !s.field) { $('text').value = ''; $('text').blur(); }
 }
 $('seek').oninput = () => { seeking = true; $('at').textContent = clock($('seek').value); };
-$('seek').onchange = () => { seeking = false; send({ c: 'seekto', to: +$('seek').value }); };
-$('typing').onsubmit = (e) => { e.preventDefault(); const v = $('text').value; if (v && send({ c: 'text', s: v })) $('text').value = ''; };
+$('seek').onchange = () => { seeking = false; press({ c: 'seekto', to: +$('seek').value }); };
+$('typing').onsubmit = (e) => { e.preventDefault(); const v = $('text').value; if (v) press({ c: 'text', s: v }, () => { if ($('text').value === v) $('text').value = ''; }); };
 
 const buzz = () => { if (navigator.vibrate) navigator.vibrate(8); };
 for (const b of document.querySelectorAll('[data-c]')) {
@@ -210,12 +241,12 @@ for (const b of document.querySelectorAll('[data-c]')) {
   let t = 0;
   const stop = () => { clearTimeout(t); b.classList.remove('press'); };
   b.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('press'); buzz(); send({ c });
+    e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('press'); buzz(); press({ c });
     if (hold) { const again = () => { send(dir ? { c, r: true } : { c }); t = setTimeout(again, dir ? 110 : 320); }; t = setTimeout(again, 400); }
   });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, stop);
   // Keyboards and screen readers click without a pointer.
-  b.addEventListener('click', (e) => { if (e.detail === 0) send({ c }); });
+  b.addEventListener('click', (e) => { if (e.detail === 0) press({ c }); });
 }
 
 $('mode').onclick = () => { const on = $('touch').hidden; $('touch').hidden = !on; $('pad').hidden = on; $('mode').setAttribute('aria-pressed', on); if (!on && state.pointer) send({ c: 'left' }); };

@@ -59,6 +59,9 @@ A new phone starts with Standard. What is playing, and a field to type in, appea
 - **Type here** appears when a text field is selected on the handheld.
 - **Options** opens the menu of the selected item. While you watch, it is called **Subtitles** and opens those.
 - **Play item** (Full) plays the selected item right away.
+- **Show Bumperr** appears while another app covers it, and brings it back to the front. **Menu** does that too. Neither can get past an app that runs as administrator or keeps itself on top. This is only on Windows.
+- After the phone was locked, just press a button. The remote connects again and passes on your last press, if that takes less than two seconds.
+- While you watch, the first press up or down only shows the player's controls.
 
 ## Remove a phone
 

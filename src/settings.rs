@@ -16,6 +16,8 @@ pub struct Settings {
     /// What the user changed: a button, and what it does instead.
     pub buttons: BTreeMap<String, String>,
     pub vibrate: bool,
+    /// Pause a video when another program comes to the front and covers it.
+    pub pause_away: bool,
     pub remote: bool,
     /// Use the handheld's name instead of its number in the pairing code.
     pub remote_by_name: bool,
@@ -50,6 +52,7 @@ impl Default for Settings {
             swap_ab: false,
             buttons: BTreeMap::new(),
             vibrate: false,
+            pause_away: true,
             remote: false,
             remote_by_name: false,
             remote_tailscale: false,

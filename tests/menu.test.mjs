@@ -18,7 +18,7 @@ async function open(run, prepare = () => {}) {
     const page = await browser.newPage({ viewport: { width: 560, height: 720 }, locale: 'de-DE' });
     const sent = [], problems = [];
     page.on('pageerror', (e) => problems.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|api\.github/.test(m.location().url)) problems.push(m.text()); });
-    const state = { version: '0.0', zoom: 100, fullscreen: true, swap: false, buttons: {}, vibrate: false, offline: false, remote: { on: false, failed: false, address: 'number', tailscale: { found: false, on: false }, network: true, public: false, reached: false, pair: null, pairing: false, phones: [] }, report: null };
+    const state = { version: '0.0', zoom: 100, fullscreen: true, swap: false, buttons: {}, vibrate: false, away: true, offline: false, remote: { on: false, failed: false, address: 'number', tailscale: { found: false, on: false }, network: true, public: false, reached: false, pair: null, pairing: false, phones: [] }, report: null };
     await page.exposeFunction('__host', (s) => { sent.push(JSON.parse(s)); });
     await page.addInitScript(() => { window.ipc = { postMessage: (s) => window.__host(s) }; });
     await prepare(page);
@@ -90,6 +90,14 @@ test('Tailscale is only offered where it is, and off at first', () => open(async
   await choose('Address in the code'); assert.deepEqual(sent.at(-1), { t: 'address', to: 'number' });
   state.remote.pair = { host: 'http://100.64.0.2:48710/', qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>' }; await set();
   await choose('Add a phone'); assert.match(await page.textContent('#list'), /Turn on Tailscale on the phone/);
+}));
+
+test('pause when another app opens', () => open(async ({ page, state, sent, set, choose }) => {
+  await choose('Pause when another'); assert.deepEqual(sent.at(-1), { t: 'away', on: false });
+  state.away = false; await set(); assert.match(await page.textContent('.item.on'), /Off$/);
+  await choose('Pause when another'); assert.deepEqual(sent.at(-1), { t: 'away', on: true });
+  // Linux can't tell.
+  state.away = null; await set(); assert.ok(!(await page.locator('.item .label').allTextContents()).some((l) => /another app/.test(l)));
 }));
 
 test('change buttons, and vibration', () => open(async ({ page, state, sent, set, key, on, choose }) => {

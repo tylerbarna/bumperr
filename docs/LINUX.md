@@ -35,6 +35,7 @@ The [buttons, the menu and signing in](GUIDE.md#sign-in-to-plex) are the same as
 
 - Bumperr is always full screen. The menu covers the page while it's open, and a video goes on playing behind it.
 - The volume is that of the device.
+- **Pause when another app opens** isn't in the menu: Bumperr can't tell there.
 
 **Phone remote:** if your system has a firewall, allow port 48710 (TCP) on networks you trust. With `firewalld`, for example on Bazzite or Fedora:
 

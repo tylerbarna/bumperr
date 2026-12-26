@@ -34,3 +34,16 @@ jobs:
       - run: node --test --test-concurrency=1 --test-reporter=spec tests/menu.test.mjs tests/page.test.mjs tests/remote.test.mjs tests/update.test.mjs
         env: { BROWSER_CHANNEL: msedge }
       - run: cargo build --release --locked
+  # The app itself, on this machine's desktop, with another program over it.
+  desktop:
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: npm ci
+      - run: cargo build --locked
+      # Lets the test look into the page. Programs run as administrator here, and WebView2 then ignores the environment.
+      - run: reg add "HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v bumperr.exe /d "--remote-debugging-port=9555 --mute-audio" /f
+      - run: node --test --test-reporter=spec tests/windows.test.mjs

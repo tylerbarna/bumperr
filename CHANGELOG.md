@@ -1,5 +1,11 @@
 # What changed
 
+## 0.3.2
+
+- New: when another app comes to the front and covers Bumperr, the video pauses. It goes on if the other app is on another screen or next to Bumperr. **Pause when another app opens** in the menu turns this off. Windows only.
+- New: while another app covers Bumperr, the phone remote shows a **Show Bumperr** button that brings it back to the front. Its **Menu** button does that too. Windows only.
+- Fixed: the first press on the phone remote could get lost after the phone had been locked for a while, or after its connection dropped.
+
 ## 0.3.1
 
 - New: **Add a phone** says when Windows treats the network as public, which may keep phones out, and opens the right settings. It also says so when no phone has come by after half a minute, as on hotel Wi-Fi.

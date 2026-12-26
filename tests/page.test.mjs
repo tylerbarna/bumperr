@@ -143,6 +143,20 @@ test('controller engine', { concurrency: process.env.CI ? 2 : 5 }, async (t) => 
       assert.equal(await r.page.evaluate(() => !!document.querySelector('video')), false, 'leaves although shortcuts are blocked');
       assert.equal(r.log.state.player, false);
     }),
+    ...['', ', also if Plex’s own way is gone'].map((how) => it(`another app in front pauses${how}`, '#!/item/x', { changed: !!how }, async (r) => {
+      const v = (k) => r.page.evaluate((p) => window.video[p], k), away = async () => { await r.cmd({ c: 'away' }); await r.page.waitForTimeout(900); };
+      await away(); assert.equal(await r.page.evaluate(() => !!document.querySelector('video')), false, 'nothing to pause');
+      // Music goes on, also in a video element without a picture.
+      if (!how) { await r.page.evaluate(() => { const m = document.createElement('video'); m.id = 'music'; m.src = wav; m.loop = true; m.style.cssText = 'position:fixed;width:40px;height:20px'; document.body.append(m); return m.play(); }); await away(); assert.equal(await r.page.evaluate(() => { const m = document.querySelector('#music'), was = m.paused; m.remove(); return was; }), false); }
+      await r.pad('down'); await play(r);
+      // Bumperr's own menu is no other app.
+      await r.cmd({ c: 'pause', on: true }); await r.page.waitForTimeout(500); assert.equal(await v('paused'), false);
+      await r.cmd({ c: 'pause', on: false }); await r.page.waitForTimeout(300); assert.equal(await v('paused'), false);
+      await seq(r, 'right right'); const at = await v('currentTime');
+      await away(); assert.equal(await v('paused'), true); assert.ok(await v('currentTime') < at + 3, 'and doesn’t jump');
+      await away(); assert.equal(await v('paused'), true, 'never starts it');
+      await r.pad('a'); assert.equal(await v('paused'), false);
+    })),
     it('shows Plex\'s own pictures while choosing a place', '#!/item/x', {}, async (r, ev) => {
       const shot = () => r.page.evaluate(() => decodeURIComponent(window.__ui.querySelector('.scrub.on .shot img')?.src || '').match(/>(\d+)</)?.[1] ?? null);
       await r.page.evaluate(() => { window.pictures = true; });
